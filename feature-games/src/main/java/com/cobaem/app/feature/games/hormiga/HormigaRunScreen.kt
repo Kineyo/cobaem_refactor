@@ -136,38 +136,51 @@ fun HormigaRunScreen(onBack: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                shadowElevation = 2.dp
             ) {
-                Image(
-                    painter = painterResource(id = DesignR.drawable.logo_cobaem),
-                    contentDescription = "COBAEM",
-                    modifier = Modifier.height(42.dp),
-                    contentScale = ContentScale.Fit
-                )
-                Image(
-                    painter = painterResource(id = DesignR.drawable.logo_edomex),
-                    contentDescription = "EDOMEX",
-                    modifier = Modifier.height(42.dp),
-                    contentScale = ContentScale.Fit
-                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Image(
+                            painter = painterResource(id = DesignR.drawable.logo_cobaem),
+                            contentDescription = "COBAEM",
+                            modifier = Modifier.height(40.dp),
+                            contentScale = ContentScale.Fit
+                        )
+                        Text(
+                            text = "Easter egg - SAESC",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                        Image(
+                            painter = painterResource(id = DesignR.drawable.logo_edomex),
+                            contentDescription = "EDOMEX",
+                            modifier = Modifier.height(40.dp),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+                    Text(
+                        text = "Toca la pantalla para saltar. Mantén presionado para un salto más alto.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
-
-            Text(
-                text = "Easter egg - SAESC",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = "Toca la pantalla para saltar. Mantén presionado para un salto más alto.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -298,8 +311,20 @@ fun HormigaRunScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(6.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = onBack) { Text("Volver") }
-                Button(onClick = { restartGame() }) { Text("Reiniciar") }
+                Button(
+                    onClick = onBack,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                ) { Text("Volver") }
+                Button(
+                    onClick = { restartGame() },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.primary
+                    )
+                ) { Text("Reiniciar") }
             }
         }
     }

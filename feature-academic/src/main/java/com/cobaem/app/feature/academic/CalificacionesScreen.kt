@@ -2,49 +2,82 @@ package com.cobaem.app.feature.academic
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.cobaem.app.core.data.CalificacionDto
 import com.cobaem.app.core.data.CobaemRepository
 import com.cobaem.app.core.designsystem.*
 import java.util.Locale
 
-private fun fmtScore(v: Double?): String =
-    if (v == null) "—" else String.format(Locale.US, "%.1f", v)
+private fun fmtScore(v: Double?): String {
+    if (v == null) return "-"
+    val s = String.format(Locale.US, "%.1f", v)
+    return if (s.endsWith(".0")) s.dropLast(2) else s
+}
+
+private fun gradeColor(value: String, defaultColor: Color): Color {
+    val num = value.trim().toDoubleOrNull() ?: return defaultColor
+    return when {
+        num < 6.0 -> CobaemRedGrade
+        num >= 8.0 -> CobaemGreen
+        else -> CobaemAmber
+    }
+}
 
 @Composable
 fun CalificacionesScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val repo = remember { CobaemRepository.getInstance(context) }
 
-    var selectedSem by remember { mutableIntStateOf(0) } // 0 = Todos
     val allPayload = remember { repo.loadCalificaciones(semestreFilter = 0) }
-    val semestres = remember(allPayload) {
-        allPayload.summary.porSemestre.map { it.semestre }.sorted()
+    // Priorizar siempre el último semestre disponible (ej. 6 o 5 primero)
+    val semestresDesc = remember(allPayload) {
+        allPayload.summary.porSemestre
+            .map { it.semestre }
+            .distinct()
+            .sortedDescending()
     }
+    var selectedSem by remember(semestresDesc) {
+        mutableIntStateOf(semestresDesc.firstOrNull() ?: 0)
+    }
+    var menuExpanded by remember { mutableStateOf(false) }
+
     val payload = remember(selectedSem, allPayload) {
         if (selectedSem == 0) allPayload else repo.loadCalificaciones(semestreFilter = selectedSem)
     }
+
+    val p1Avg = remember(payload.items) {
+        val vals = payload.items.mapNotNull { it.p1 }
+        if (vals.isEmpty()) null else vals.average()
+    }
+    val p2Avg = remember(payload.items) {
+        val vals = payload.items.mapNotNull { it.p2 }
+        if (vals.isEmpty()) null else vals.average()
+    }
+
+    val selectorLabel = if (selectedSem == 0) "Todos los semestres" else "Semestre $selectedSem"
 
     Scaffold(
         topBar = {
             CobaemTopBar(
                 title = "Calificaciones",
-                subtitle = "Fórmula: (P1 + P2) / 2 · TF si 6.0–7.9",
                 onBack = onBack
             )
         }
@@ -57,52 +90,130 @@ fun CalificacionesScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Tarjeta resumen calculada en C++
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        SummaryMetric(
-                            label = "Promedio",
-                            value = String.format(Locale.US, "%.2f", payload.summary.promedioGeneral),
-                            highlight = true
-                        )
-                        SummaryMetric(label = "Materias", value = payload.summary.totalMaterias.toString())
-                        SummaryMetric(label = "Aprobadas", value = payload.summary.aprobadas.toString())
-                        SummaryMetric(label = "Con TF", value = payload.summary.conTf.toString())
+            // Pestaña desplegable de semestre (por defecto el más alto: 6 o 5)
+            if (semestresDesc.isNotEmpty()) {
+                item {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { menuExpanded = true },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            shadowElevation = 3.dp
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = selectorLabel,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ArrowDropDown,
+                                    contentDescription = "Cambiar semestre",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            modifier = Modifier
+                                .fillMaxWidth(0.92f)
+                                .background(MaterialTheme.colorScheme.surface)
+                        ) {
+                            semestresDesc.forEach { sem ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "Semestre $sem",
+                                            fontWeight = if (selectedSem == sem) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (selectedSem == sem) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    onClick = {
+                                        selectedSem = sem
+                                        menuExpanded = false
+                                    }
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "Todos los semestres",
+                                        fontWeight = if (selectedSem == 0) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (selectedSem == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                onClick = {
+                                    selectedSem = 0
+                                    menuExpanded = false
+                                }
+                            )
+                        }
                     }
                 }
             }
 
-            // Chips de filtro por semestre
-            if (semestres.isNotEmpty()) {
+            // Recuadro resumen heredado de la app anterior
+            if (payload.items.isNotEmpty()) {
                 item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    val headerText = if (selectedSem == 0) "Promedio General" else "Promedio Semestre $selectedSem"
+                    val avgText = if (payload.summary.conCalificacion > 0) {
+                        String.format(Locale.US, "%.1f", payload.summary.promedioGeneral)
+                    } else {
+                        "-"
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        shadowElevation = 3.dp
                     ) {
-                        FilterChip(
-                            selected = selectedSem == 0,
-                            onClick = { selectedSem = 0 },
-                            label = { Text("Todos") }
-                        )
-                        semestres.forEach { sem ->
-                            FilterChip(
-                                selected = selectedSem == sem,
-                                onClick = { selectedSem = sem },
-                                label = { Text("Sem $sem") }
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = headerText,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.SemiBold
                             )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                GradeText(
+                                    label = "Parcial 1",
+                                    grade = fmtScore(p1Avg),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                GradeText(
+                                    label = "Parcial 2",
+                                    grade = fmtScore(p2Avg),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                GradeText(
+                                    label = "Promedio",
+                                    grade = avgText,
+                                    modifier = Modifier.weight(1f),
+                                    highlight = true
+                                )
+                            }
                         }
                     }
                 }
@@ -113,7 +224,7 @@ fun CalificacionesScreen(onBack: () -> Unit) {
                     EmptyStateCard(
                         icon = Icons.Rounded.Assessment,
                         title = "Sin calificaciones guardadas",
-                        subtitle = "Inicia sesión y sincroniza para descargar tu historial desde SIADES."
+                        subtitle = "Inicia sesión y sincroniza para ver tu historial."
                     )
                 }
             } else {
@@ -126,111 +237,61 @@ fun CalificacionesScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun SummaryMetric(label: String, value: String, highlight: Boolean = false) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
 private fun CalificacionCard(item: CalificacionDto) {
     val hasTf = item.trabajoFinal != null && item.trabajoFinal!! > 0.0
-    val statusText = when {
-        hasTf -> "TF +${fmtScore(item.trabajoFinal)}"
-        item.requiereTf -> "Elegible TF"
-        item.exento -> "Exento"
-        item.promedioParcial != null && item.promedioParcial!! < 6.0 -> "No aprobatorio"
-        else -> "En curso"
-    }
-    val statusBg = when {
-        hasTf || item.requiereTf -> CobaemAmberContainer
-        item.exento -> CobaemGreenContainer
-        item.promedioParcial != null && item.promedioParcial!! < 6.0 -> CobaemRedContainer
-        else -> MaterialTheme.colorScheme.surfaceVariant
-    }
-    val statusFg = when {
-        hasTf || item.requiereTf -> CobaemAmber
-        item.exento -> CobaemGreen
-        item.promedioParcial != null && item.promedioParcial!! < 6.0 -> CobaemRedPrimary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    val finalText = when {
+        item.finalOficial.isNotBlank() -> item.finalOficial
+        item.finalRedondeado != null -> item.finalRedondeado.toString()
+        item.finalCalculado != null -> fmtScore(item.finalCalculado)
+        else -> "-"
     }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shadowElevation = 2.dp
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            Text(
+                text = item.materia,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = item.materia,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Sem ${item.semestre} · ID ${item.materiaId} · Periodo ${item.periodo.ifBlank { "—" }}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Surface(color = statusBg, shape = RoundedCornerShape(6.dp)) {
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = statusFg,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-
-            // Fila principal de notas: P1 | P2 | Prom | TF (vacío por defecto) | Calc | Oficial
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                GradeCell("P1", fmtScore(item.p1), Modifier.weight(1f))
-                GradeCell("P2", fmtScore(item.p2), Modifier.weight(1f))
-                GradeCell("Prom", fmtScore(item.promedioParcial), Modifier.weight(1f))
-                // TF viene vacío por defecto; solo muestra número cuando existe valor capturado
-                GradeCell(
-                    label = "T. Final",
-                    value = if (hasTf) "+${fmtScore(item.trabajoFinal)}" else "",
-                    modifier = Modifier.weight(1.1f),
-                    tint = if (hasTf) CobaemAmber else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                GradeCell(
-                    label = "Calc.",
-                    value = item.finalRedondeado?.toString() ?: "—",
+                GradeText(
+                    label = "Parcial 1",
+                    grade = fmtScore(item.p1),
                     modifier = Modifier.weight(1f)
                 )
-                GradeCell(
-                    label = "Oficial",
-                    value = item.finalOficial.ifBlank { "—" },
+                GradeText(
+                    label = "Parcial 2",
+                    grade = fmtScore(item.p2),
+                    modifier = Modifier.weight(1f)
+                )
+                if (hasTf || item.requiereTf) {
+                    GradeText(
+                        label = "Trabajo F.",
+                        grade = if (hasTf) fmtScore(item.trabajoFinal) else "",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                GradeText(
+                    label = "Final",
+                    grade = finalText,
                     modifier = Modifier.weight(1f),
-                    bold = true,
-                    tint = MaterialTheme.colorScheme.primary
+                    highlight = true
                 )
             }
 
@@ -242,15 +303,9 @@ private fun CalificacionCard(item: CalificacionDto) {
                         .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
-                    Text(
-                        text = "Recuperación:",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (item.r1.isNotBlank()) Text("R1: ${item.r1}", style = MaterialTheme.typography.labelSmall)
-                    if (item.r2.isNotBlank()) Text("R2: ${item.r2}", style = MaterialTheme.typography.labelSmall)
-                    if (item.r3.isNotBlank()) Text("R3: ${item.r3}", style = MaterialTheme.typography.labelSmall)
+                    if (item.r1.isNotBlank()) GradeText("R1", item.r1)
+                    if (item.r2.isNotBlank()) GradeText("R2", item.r2)
+                    if (item.r3.isNotBlank()) GradeText("R3", item.r3)
                 }
             }
         }
@@ -258,25 +313,37 @@ private fun CalificacionCard(item: CalificacionDto) {
 }
 
 @Composable
-private fun GradeCell(
+private fun GradeText(
     label: String,
-    value: String,
+    grade: String,
     modifier: Modifier = Modifier,
-    bold: Boolean = false,
-    tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface
+    highlight: Boolean = false
 ) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    val shown = if (grade.isBlank()) "-" else grade
+    val color = if (shown == "-") {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else if (highlight) {
+        gradeColor(shown, MaterialTheme.colorScheme.primary)
+    } else {
+        gradeColor(shown, MaterialTheme.colorScheme.onSurface)
+    }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
         Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
-            color = tint,
+            text = shown,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = color,
             textAlign = TextAlign.Center
         )
     }

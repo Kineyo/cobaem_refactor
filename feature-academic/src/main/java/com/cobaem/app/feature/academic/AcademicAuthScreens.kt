@@ -47,8 +47,12 @@ fun AutoLoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-            Text("Abriendo portal del estudiante...", style = MaterialTheme.typography.bodyMedium)
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.onBackground)
+            Text(
+                "Abriendo portal del estudiante...",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
         }
     }
 }

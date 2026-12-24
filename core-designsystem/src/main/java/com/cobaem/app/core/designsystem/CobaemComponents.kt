@@ -36,6 +36,7 @@ fun CobaemTopBar(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -43,7 +44,7 @@ fun CobaemTopBar(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+                        color = CobaemTextOnRed.copy(alpha = 0.85f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -62,10 +63,10 @@ fun CobaemTopBar(
         },
         actions = actions,
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            titleContentColor = MaterialTheme.colorScheme.onPrimary,
-            navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
-            actionIconContentColor = MaterialTheme.colorScheme.onPrimary
+            containerColor = CobaemRedTopBar,
+            titleContentColor = CobaemTextOnRed,
+            navigationIconContentColor = CobaemTextOnRed,
+            actionIconContentColor = CobaemTextOnRed
         )
     )
 }
@@ -79,45 +80,54 @@ fun InstitutionalHeader(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shadowElevation = 3.dp
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.logo_cobaem),
-                contentDescription = "Logo COBAEM",
-                modifier = Modifier.height(44.dp),
-                contentScale = ContentScale.Fit
-            )
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "COBAEM",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.logo_cobaem),
+                    contentDescription = "Logo COBAEM",
+                    modifier = Modifier.height(42.dp),
+                    contentScale = ContentScale.Fit
                 )
-                Text(
-                    text = "Portal Escolar",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "COBAEM",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Portal Escolar",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Image(
+                    painter = painterResource(id = R.drawable.logo_edomex),
+                    contentDescription = "Logo Estado de México",
+                    modifier = Modifier.height(42.dp),
+                    contentScale = ContentScale.Fit
                 )
             }
-            Image(
-                painter = painterResource(id = R.drawable.logo_edomex),
-                contentDescription = "Logo Estado de México",
-                modifier = Modifier.height(44.dp),
-                contentScale = ContentScale.Fit
-            )
         }
         if (showBanner) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
-                shadowElevation = 2.dp
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                shadowElevation = 4.dp
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.banner_cobaem),
@@ -151,20 +161,20 @@ fun SectionTileCard(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
-        shadowElevation = 1.dp
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shadowElevation = 3.dp
     ) {
         Box(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
             if (!badge.isNullOrBlank()) {
                 Surface(
                     modifier = Modifier.align(Alignment.TopEnd),
-                    color = tintContainer,
+                    color = tint,
                     shape = RoundedCornerShape(6.dp)
                 ) {
                     Text(
                         text = badge,
                         style = MaterialTheme.typography.labelSmall,
-                        color = tint,
+                        color = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }

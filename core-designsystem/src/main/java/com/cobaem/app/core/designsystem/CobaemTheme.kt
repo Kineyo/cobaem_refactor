@@ -10,60 +10,65 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Paleta institucional roja sobria y escolar
-val CobaemRedPrimary = Color(0xFF9B1C1C)
-val CobaemRedDark = Color(0xFF7F1D1D)
-val CobaemRedContainer = Color(0xFFFCE8E8)
-val CobaemOnRedContainer = Color(0xFF4A0A0A)
+// Paleta institucional: fondo rojo profundo + recuadros beige de alto contraste
+val CobaemRedBackground = Color(0xFF8B1A1A)
+val CobaemRedTopBar = Color(0xFF661010)
+val CobaemRedPrimary = Color(0xFF9E1B1B)
+val CobaemRedSoftContainer = Color(0xFFECD5CE)
+val CobaemOnRedContainer = Color(0xFF6B0F0F)
+val CobaemBeigeCard = Color(0xFFF5EBD8)
+val CobaemBeigeElevated = Color(0xFFEADBC2)
+val CobaemBeigeBorder = Color(0xFFD2B995)
+val CobaemTextOnBeige = Color(0xFF1F1412)
+val CobaemTextMutedOnBeige = Color(0xFF5C4740)
+val CobaemTextOnRed = Color(0xFFFFF8EE)
+
+// Aliases semánticos calibrados para legibilidad sobre beige
 val CobaemSlate = Color(0xFF334155)
-val CobaemAmber = Color(0xFFB45309)
-val CobaemAmberContainer = Color(0xFFFEF3C7)
-val CobaemGreen = Color(0xFF166534)
-val CobaemGreenContainer = Color(0xFFDCFCE7)
-val CobaemBackground = Color(0xFFFAF8F6)
-val CobaemSurface = Color(0xFFFFFFFF)
-val CobaemSurfaceVariant = Color(0xFFF3ECEA)
-val CobaemOutline = Color(0xFFD6CCC9)
-val CobaemTextPrimary = Color(0xFF1C1917)
-val CobaemTextSecondary = Color(0xFF57534E)
+val CobaemAmber = Color(0xFF9A3412)
+val CobaemAmberContainer = Color(0xFFF6E0C5)
+val CobaemGreen = Color(0xFF14532D)
+val CobaemGreenContainer = Color(0xFFD6EBD9)
+val CobaemRedGrade = Color(0xFF991B1B)
+val CobaemRedContainer = CobaemRedSoftContainer
 
 private val LightColors = lightColorScheme(
     primary = CobaemRedPrimary,
-    onPrimary = Color.White,
-    primaryContainer = CobaemRedContainer,
+    onPrimary = CobaemTextOnRed,
+    primaryContainer = CobaemRedSoftContainer,
     onPrimaryContainer = CobaemOnRedContainer,
     secondary = CobaemSlate,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE2E8F0),
-    onSecondaryContainer = Color(0xFF0F172A),
+    onSecondary = CobaemTextOnRed,
+    secondaryContainer = CobaemBeigeElevated,
+    onSecondaryContainer = CobaemTextOnBeige,
     tertiary = CobaemAmber,
-    onTertiary = Color.White,
+    onTertiary = CobaemTextOnRed,
     tertiaryContainer = CobaemAmberContainer,
-    onTertiaryContainer = Color(0xFF78350F),
-    background = CobaemBackground,
-    onBackground = CobaemTextPrimary,
-    surface = CobaemSurface,
-    onSurface = CobaemTextPrimary,
-    surfaceVariant = CobaemSurfaceVariant,
-    onSurfaceVariant = CobaemTextSecondary,
-    outline = CobaemOutline
+    onTertiaryContainer = CobaemAmber,
+    background = CobaemRedBackground,
+    onBackground = CobaemTextOnRed,
+    surface = CobaemBeigeCard,
+    onSurface = CobaemTextOnBeige,
+    surfaceVariant = CobaemBeigeElevated,
+    onSurfaceVariant = CobaemTextMutedOnBeige,
+    outline = CobaemBeigeBorder
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFEF6C6C),
-    onPrimary = Color(0xFF450A0A),
-    primaryContainer = Color(0xFF7F1D1D),
-    onPrimaryContainer = Color(0xFFFEE2E2),
-    secondary = Color(0xFF94A3B8),
-    onSecondary = Color(0xFF0F172A),
-    tertiary = Color(0xFFFBBF24),
-    background = Color(0xFF141111),
-    onBackground = Color(0xFFF5F2F0),
-    surface = Color(0xFF1E1919),
-    onSurface = Color(0xFFF5F2F0),
-    surfaceVariant = Color(0xFF2C2524),
-    onSurfaceVariant = Color(0xFFD6CCC9),
-    outline = Color(0xFF4A403E)
+    primary = CobaemRedPrimary,
+    onPrimary = CobaemTextOnRed,
+    primaryContainer = CobaemRedSoftContainer,
+    onPrimaryContainer = CobaemOnRedContainer,
+    secondary = Color(0xFF475569),
+    onSecondary = CobaemTextOnRed,
+    tertiary = CobaemAmber,
+    background = Color(0xFF5B1111),
+    onBackground = CobaemTextOnRed,
+    surface = Color(0xFFEDE0C8),
+    onSurface = CobaemTextOnBeige,
+    surfaceVariant = Color(0xFFDFCEB0),
+    onSurfaceVariant = CobaemTextMutedOnBeige,
+    outline = Color(0xFFC4A77D)
 )
 
 private val CobaemTypography = Typography(

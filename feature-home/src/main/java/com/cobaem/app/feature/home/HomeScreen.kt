@@ -106,7 +106,9 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                color = MaterialTheme.colorScheme.surface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                shadowElevation = 2.dp
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -122,7 +124,7 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
                     Text(
                         text = "Consulta offline disponible · Sincronización diaria automática",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -153,7 +155,7 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
             Text(
                 text = "Copyright © COBAEM 2026 · v2.0.0-modular",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()

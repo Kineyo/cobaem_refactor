@@ -145,7 +145,7 @@ fun DilemasScreen(onBack: () -> Unit) {
                 Text(
                     text = "Tiempo restante: ${secondsLeft}s",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.onBackground
                 )
             }
 
