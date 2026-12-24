@@ -9,10 +9,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.cobaem.app.core.designsystem.CobaemTopBar
+import com.cobaem.app.core.designsystem.*
 import com.cobaem.app.core.native.NativeBridge
 import kotlinx.coroutines.delay
 import org.json.JSONArray
@@ -93,6 +95,7 @@ fun DilemasScreen(onBack: () -> Unit) {
     }
 
     Scaffold(
+        containerColor = CobaemCanvas,
         topBar = {
             CobaemTopBar(
                 title = "Dilemas en 10s",
@@ -104,14 +107,21 @@ fun DilemasScreen(onBack: () -> Unit) {
                         modifier = Modifier.padding(end = 8.dp)
                     ) {
                         Text(
-                            "10s",
+                            text = "10s",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimary
+                            color = CobaemOnWine
                         )
                         Spacer(Modifier.width(4.dp))
                         Switch(
                             checked = timerEnabled,
-                            onCheckedChange = { timerEnabled = it }
+                            onCheckedChange = { timerEnabled = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = CobaemWine,
+                                checkedTrackColor = CobaemOnWine,
+                                uncheckedThumbColor = CobaemOnWineMuted,
+                                uncheckedTrackColor = CobaemWineDark,
+                                uncheckedBorderColor = CobaemOnWineMuted
+                            )
                         )
                     }
                 }
@@ -121,19 +131,18 @@ fun DilemasScreen(onBack: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(CobaemCanvas)
                 .padding(padding)
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+            CobaemCard(
+                shape = RoundedCornerShape(14.dp),
+                shadowElevation = 2.dp
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     StatBar("Empatía", empatia)
                     StatBar("Justicia", justicia)
@@ -142,91 +151,137 @@ fun DilemasScreen(onBack: () -> Unit) {
             }
 
             if (timerEnabled && !finished) {
-                Text(
-                    text = "Tiempo restante: ${secondsLeft}s",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    CobaemStatusPill(
+                        text = "Tiempo restante: ${secondsLeft}s",
+                        containerColor = if (secondsLeft <= 3) CobaemGradeFailSoft else CobaemSurfaceSubtle,
+                        contentColor = if (secondsLeft <= 3) CobaemGradeFail else CobaemWine
+                    )
+                }
             }
-
-            Spacer(Modifier.height(4.dp))
 
             if (finished) {
                 val style = NativeBridge.evaluateDilemaStyle(empatia, justicia, bienestar)
                 val desc = NativeBridge.evaluateDilemaDescription(style)
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                CobaemBandedCard(
+                    headerTitle = "Resultado Final",
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    shadowElevation = 3.dp
                 ) {
                     Column(
-                        modifier = Modifier.padding(24.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(CobaemSurface)
+                            .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("Tu estilo de decisión fue:", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Tu estilo de decisión fue:",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = CobaemTextSecondary
+                        )
                         Text(
                             text = style,
                             style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = CobaemWine
                         )
                         if (desc.isNotBlank()) {
-                            Text(desc, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = desc,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = CobaemTextPrimary
+                            )
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Button(onClick = {
-                            index = 0
-                            empatia = 50
-                            justicia = 50
-                            bienestar = 50
-                            recorded = false
-                        }) { Text("Jugar otra vez") }
+                        Spacer(Modifier.height(4.dp))
+                        Button(
+                            onClick = {
+                                index = 0
+                                empatia = 50
+                                justicia = 50
+                                bienestar = 50
+                                recorded = false
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = CobaemWine,
+                                contentColor = CobaemOnWine
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            Text("Jugar otra vez", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             } else {
                 val d = dilemas[index]
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .pointerInput(index) {
-                            var totalDrag = 0f
-                            detectHorizontalDragGestures(
-                                onDragEnd = {
-                                    if (totalDrag > 90f) choose(right = true)
-                                    else if (totalDrag < -90f) choose(right = false)
-                                    totalDrag = 0f
-                                },
-                                onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount }
-                            )
-                        },
+                CobaemBandedCard(
+                    headerTitle = "Dilema ${index + 1} de ${dilemas.size}",
+                    headerTrailing = {
+                        CobaemStatusPill(
+                            text = "Desliza o elige",
+                            containerColor = CobaemWineDark,
+                            contentColor = CobaemOnWine
+                        )
+                    },
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    shadowElevation = 2.dp
+                    shadowElevation = 3.dp,
+                    modifier = Modifier.pointerInput(index) {
+                        var totalDrag = 0f
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                if (totalDrag > 90f) choose(right = true)
+                                else if (totalDrag < -90f) choose(right = false)
+                                totalDrag = 0f
+                            },
+                            onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount }
+                        )
+                    }
                 ) {
                     Column(
-                        modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(CobaemSurface)
+                            .padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
                         Text(
-                            text = "Dilema ${index + 1} de ${dilemas.size} · Desliza o elige",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
+                            text = d.texto,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = CobaemTextPrimary
                         )
-                        Text(d.texto, style = MaterialTheme.typography.titleLarge)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             OutlinedButton(
                                 onClick = { choose(right = false) },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, CobaemWine),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = CobaemSurface,
+                                    contentColor = CobaemWine
+                                ),
                                 modifier = Modifier.weight(1f)
-                            ) { Text(d.izq) }
+                            ) {
+                                Text(d.izq, fontWeight = FontWeight.SemiBold)
+                            }
                             Button(
                                 onClick = { choose(right = true) },
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = CobaemWine,
+                                    contentColor = CobaemOnWine
+                                ),
                                 modifier = Modifier.weight(1f)
-                            ) { Text(d.der) }
+                            ) {
+                                Text(d.der, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
@@ -237,16 +292,31 @@ fun DilemasScreen(onBack: () -> Unit) {
 
 @Composable
 private fun StatBar(label: String, value: Int) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.labelMedium)
-            Text("$value%", style = MaterialTheme.typography.labelMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = CobaemTextPrimary
+            )
+            Text(
+                text = "$value%",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = CobaemWine
+            )
         }
         LinearProgressIndicator(
             progress = { value / 100f },
+            color = CobaemWine,
+            trackColor = CobaemSurfaceSubtle,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
         )
     }
 }

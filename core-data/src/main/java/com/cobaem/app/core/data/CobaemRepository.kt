@@ -1,21 +1,35 @@
 package com.cobaem.app.core.data
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
 import com.cobaem.app.core.native.NativeBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 
 /**
  * Repositorio delgado: toda la lógica de almacenamiento, parseo y cálculo
  * vive en C++17 (NativeBridge / libcobaem_core.so).
+ *
+ * - Modo Titular: persiste credenciales cifradas y datos en cobaem_offline.db.
+ * - Modo Invitado: usa un SiadesHttpClient aislado sin cookies persistentes y
+ *   una instancia SQLite3 nativa :memory: que se destruye al salir.
  */
 class CobaemRepository private constructor(private val appContext: Context) {
 
     private val sessionStore = SecureSessionStore(appContext)
-    private val httpClient = SiadesHttpClient(sessionStore)
+    private val ownerHttpClient = SiadesHttpClient(sessionStore, persistCookies = true)
+    private val guestHttpClient = SiadesHttpClient(sessionStore = null, persistCookies = false)
+
+    @Volatile
+    private var guestCredentials: SavedCredentials? = null
 
     init {
         val dbPath = appContext.filesDir.absolutePath + "/cobaem_offline.db"
@@ -28,31 +42,63 @@ class CobaemRepository private constructor(private val appContext: Context) {
 
     fun getSavedMatricula(): String? = sessionStore.getMatricula()
 
+    fun isGuestSessionActive(): Boolean = guestCredentials != null && NativeBridge.isGuestSession()
+
+    private fun activeMatricula(): String =
+        if (isGuestSessionActive()) guestCredentials?.matricula.orEmpty()
+        else sessionStore.getMatricula().orEmpty()
+
+    private fun activeHttpClient(): SiadesHttpClient =
+        if (isGuestSessionActive()) guestHttpClient else ownerHttpClient
+
     fun hasOfflineData(): Boolean {
         val mat = sessionStore.getMatricula() ?: return false
-        return loadDashboard(mat).valid || loadCalificaciones(mat).items.isNotEmpty()
+        return loadOwnerDashboard(mat).valid || (!isGuestSessionActive() && loadCalificaciones(mat).items.isNotEmpty())
     }
 
-    fun loadDashboard(matricula: String? = null): AlumnoPerfil {
-        val mat = matricula ?: sessionStore.getMatricula().orEmpty()
-        val obj = runCatching { JSONObject(NativeBridge.getDashboardJson(mat)) }.getOrDefault(JSONObject())
+    private fun parseDashboardJson(raw: String, fallbackMat: String): AlumnoPerfil {
+        val obj = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+        val officialName = obj.optString("nombreCompleto", "")
+        val customName = obj.optString("customNombre", "")
+        val displayName = obj.optString("nombreMostrado", "").ifBlank {
+            customName.ifBlank { officialName }
+        }
+        val officialFoto = obj.optString("fotoLocalPath", "")
+        val customFoto = obj.optString("customFotoPath", "")
+        val effectiveFoto = obj.optString("fotoEfectivaPath", "").ifBlank {
+            customFoto.ifBlank { officialFoto }
+        }
         return AlumnoPerfil(
-            matricula = obj.optString("matricula", mat),
-            nombreCompleto = obj.optString("nombreCompleto", ""),
+            matricula = obj.optString("matricula", fallbackMat),
+            nombreCompleto = officialName,
             estado = obj.optString("estado", ""),
             inscrito = obj.optString("inscrito", ""),
             capacitacion = obj.optString("capacitacion", ""),
             semestre = obj.optString("semestre", ""),
             grupoActual = obj.optString("grupoActual", ""),
             plantel = obj.optString("plantel", ""),
-            fotoLocalPath = obj.optString("fotoLocalPath", ""),
+            fotoLocalPath = officialFoto,
             updatedAt = obj.optLong("updatedAt", 0L),
-            valid = obj.optBoolean("valid", false)
+            valid = obj.optBoolean("valid", false),
+            customNombre = customName,
+            nombreMostrado = displayName,
+            customFotoPath = customFoto,
+            fotoEfectivaPath = effectiveFoto
         )
     }
 
-    fun loadCalificaciones(matricula: String? = null, semestreFilter: Int = 0): CalificacionesPayload {
+    fun loadDashboard(matricula: String? = null): AlumnoPerfil {
+        val mat = matricula ?: activeMatricula()
+        return parseDashboardJson(NativeBridge.getDashboardJson(mat), mat)
+    }
+
+    fun loadOwnerDashboard(matricula: String? = null): AlumnoPerfil {
         val mat = matricula ?: sessionStore.getMatricula().orEmpty()
+        return parseDashboardJson(NativeBridge.getOwnerDashboardJson(mat), mat)
+    }
+
+    fun loadCalificaciones(matricula: String? = null, semestreFilter: Int = 0): CalificacionesPayload {
+        val mat = matricula ?: activeMatricula()
         val root = runCatching { JSONObject(NativeBridge.getCalificacionesJson(mat, semestreFilter)) }
             .getOrDefault(JSONObject())
         val sumObj = root.optJSONObject("summary") ?: JSONObject()
@@ -114,7 +160,7 @@ class CobaemRepository private constructor(private val appContext: Context) {
     }
 
     fun loadMaterias(matricula: String? = null): List<MateriaDto> {
-        val mat = matricula ?: sessionStore.getMatricula().orEmpty()
+        val mat = matricula ?: activeMatricula()
         val arr = runCatching { JSONArray(NativeBridge.getMateriasJson(mat)) }.getOrDefault(JSONArray())
         return buildList {
             for (i in 0 until arr.length()) {
@@ -134,7 +180,7 @@ class CobaemRepository private constructor(private val appContext: Context) {
     }
 
     fun loadPagos(matricula: String? = null): List<PagoDto> {
-        val mat = matricula ?: sessionStore.getMatricula().orEmpty()
+        val mat = matricula ?: activeMatricula()
         val arr = runCatching { JSONArray(NativeBridge.getPagosJson(mat)) }.getOrDefault(JSONArray())
         return buildList {
             for (i in 0 until arr.length()) {
@@ -156,7 +202,7 @@ class CobaemRepository private constructor(private val appContext: Context) {
     }
 
     fun loadDocentes(matricula: String? = null): List<DocenteDto> {
-        val mat = matricula ?: sessionStore.getMatricula().orEmpty()
+        val mat = matricula ?: activeMatricula()
         val arr = runCatching { JSONArray(NativeBridge.getDocentesJson(mat)) }.getOrDefault(JSONArray())
         return buildList {
             for (i in 0 until arr.length()) {
@@ -174,7 +220,7 @@ class CobaemRepository private constructor(private val appContext: Context) {
     }
 
     fun loadSeccionEstado(seccion: String, matricula: String? = null): SeccionEstadoDto {
-        val mat = matricula ?: sessionStore.getMatricula().orEmpty()
+        val mat = matricula ?: activeMatricula()
         val o = runCatching { JSONObject(NativeBridge.getSeccionEstadoJson(mat, seccion)) }.getOrDefault(JSONObject())
         return SeccionEstadoDto(
             found = o.optBoolean("found", false),
@@ -195,32 +241,76 @@ class CobaemRepository private constructor(private val appContext: Context) {
 
     suspend fun loginAndSync(matricula: String, dia: String, mes: String, anio: String): Result<String> =
         withContext(Dispatchers.IO) {
+            exitGuestSessionInternal()
             val cleanMat = matricula.trim()
-            httpClient.loginWeb(cleanMat, dia, mes, anio).getOrElse { return@withContext Result.failure(it) }
+            ownerHttpClient.clearMemoryCookies()
+            ownerHttpClient.loginWeb(cleanMat, dia, mes, anio).getOrElse {
+                return@withContext Result.failure(it)
+            }
             sessionStore.saveCredentials(cleanMat, dia, mes, anio)
-            val syncRes = syncAllInternal(cleanMat, force = true, reauthIfExpired = false)
+            val syncRes = syncAllInternal(cleanMat, force = true, reauthIfExpired = false, isGuest = false)
             if (syncRes.isSuccess) Result.success(cleanMat)
             else Result.failure(syncRes.exceptionOrNull() ?: IllegalStateException("Error al sincronizar datos"))
         }
 
+    suspend fun loginAsGuest(matricula: String, dia: String, mes: String, anio: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            exitGuestSessionInternal()
+            val cleanMat = matricula.trim()
+            val cleanDia = dia.trim().padStart(2, '0')
+            val cleanMes = mes.trim().padStart(2, '0')
+            val cleanAnio = anio.trim()
+
+            guestHttpClient.clearMemoryCookies()
+            guestHttpClient.loginWeb(cleanMat, cleanDia, cleanMes, cleanAnio).getOrElse {
+                return@withContext Result.failure(it)
+            }
+            if (!NativeBridge.startGuestSession()) {
+                guestHttpClient.clearMemoryCookies()
+                return@withContext Result.failure(
+                    IllegalStateException("No se pudo iniciar la base temporal de Modo Invitado.")
+                )
+            }
+            guestCredentials = SavedCredentials(cleanMat, cleanDia, cleanMes, cleanAnio)
+            val syncRes = syncAllInternal(cleanMat, force = true, reauthIfExpired = false, isGuest = true)
+            if (syncRes.isSuccess) {
+                Result.success(cleanMat)
+            } else {
+                exitGuestSessionInternal()
+                Result.failure(
+                    syncRes.exceptionOrNull() ?: IllegalStateException("Error al consultar datos de invitado.")
+                )
+            }
+        }
+
     suspend fun syncAll(force: Boolean): Result<Int> = withContext(Dispatchers.IO) {
-        val mat = sessionStore.getMatricula()
-            ?: return@withContext Result.failure(IllegalStateException("Sin sesión iniciada"))
-        syncAllInternal(mat, force = force, reauthIfExpired = true)
+        val guest = isGuestSessionActive()
+        val mat = activeMatricula()
+        if (mat.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Sin sesión iniciada"))
+        }
+        syncAllInternal(mat, force = force, reauthIfExpired = true, isGuest = guest)
     }
 
-    private fun syncAllInternal(matricula: String, force: Boolean, reauthIfExpired: Boolean): Result<Int> {
+    private fun syncAllInternal(
+        matricula: String,
+        force: Boolean,
+        reauthIfExpired: Boolean,
+        isGuest: Boolean
+    ): Result<Int> {
         val maxAge = 86_400L
         var updatedSections = 0
         var firstError: Throwable? = null
+        val client = if (isGuest) guestHttpClient else ownerHttpClient
 
         fun fetchWithAutoLogin(path: String): Result<String> {
-            val res = httpClient.fetchPage(path)
+            val res = client.fetchPage(path)
             if (res.isFailure && reauthIfExpired && res.exceptionOrNull() is SiadesHttpClient.SessionExpiredException) {
-                val creds = sessionStore.getCredentials() ?: return res
-                val login = httpClient.loginWeb(creds.matricula, creds.dia, creds.mes, creds.anio)
+                val creds = if (isGuest) guestCredentials else sessionStore.getCredentials()
+                creds ?: return res
+                val login = client.loginWeb(creds.matricula, creds.dia, creds.mes, creds.anio)
                 if (login.isSuccess) {
-                    return httpClient.fetchPage(path)
+                    return client.fetchPage(path)
                 }
                 return Result.failure(login.exceptionOrNull() ?: res.exceptionOrNull()!!)
             }
@@ -273,10 +363,14 @@ class CobaemRepository private constructor(private val appContext: Context) {
             }
         }
 
-        // Descarga opcional de foto del alumno (si no existe o si se forzó sync).
-        val avatarFile = File(appContext.filesDir, "avatars/$matricula.jpg")
+        // Descarga de foto oficial aislada: invitado usa caché temporal; titular usa filesDir/avatars/.
+        val avatarFile = if (isGuest) {
+            File(appContext.cacheDir, "guest_avatar.jpg")
+        } else {
+            File(appContext.filesDir, "avatars/$matricula.jpg")
+        }
         if (force || !avatarFile.exists()) {
-            httpClient.downloadAvatar(matricula, avatarFile).onSuccess { f ->
+            client.downloadAvatar(matricula, avatarFile).onSuccess { f ->
                 NativeBridge.updateFotoPath(matricula, f.absolutePath)
             }
         }
@@ -289,32 +383,208 @@ class CobaemRepository private constructor(private val appContext: Context) {
     }
 
     suspend fun requestSolicitud(tipo: String): Result<String> = withContext(Dispatchers.IO) {
-        val mat = sessionStore.getMatricula()
-            ?: return@withContext Result.failure(IllegalStateException("Sin sesión iniciada"))
+        val mat = activeMatricula()
+        if (mat.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Sin sesión iniciada"))
+        }
+        val client = activeHttpClient()
         val endpoint = if (tipo == "constancia") {
             SiadesEndpoints.SOLICITUD_CONSTANCIA_NUEVA
         } else {
             SiadesEndpoints.SOLICITUD_CREDENCIAL_NUEVA
         }
-        val postResult = httpClient.submitSimplePost(endpoint)
+        val postResult = client.submitSimplePost(endpoint)
         if (postResult.isFailure) {
             return@withContext Result.failure(postResult.exceptionOrNull()!!)
         }
-        // Refrescar estado de la solicitud después del POST
-        val listPath = if (tipo == "constancia") SiadesEndpoints.SOLICITUD_CONSTANCIA else SiadesEndpoints.SOLICITUD_CREDENCIAL
-        httpClient.fetchPage(listPath).onSuccess { NativeBridge.ingestSolicitudHtml(mat, tipo, it) }
+        val listPath = if (tipo == "constancia") {
+            SiadesEndpoints.SOLICITUD_CONSTANCIA
+        } else {
+            SiadesEndpoints.SOLICITUD_CREDENCIAL
+        }
+        client.fetchPage(listPath).onSuccess { NativeBridge.ingestSolicitudHtml(mat, tipo, it) }
         Result.success("Solicitud enviada correctamente. Verifica tu estado en SIADES.")
     }
 
-    suspend fun logout() = withContext(Dispatchers.IO) {
+    // --- Personalización persistente (solo cuenta titular, tabla alumno_personalizacion) ---
+
+    suspend fun saveCustomDisplayName(customNombre: String): Result<Unit> = withContext(Dispatchers.IO) {
+        if (isGuestSessionActive()) {
+            return@withContext Result.failure(IllegalStateException("No disponible en Modo Invitado."))
+        }
+        val mat = sessionStore.getMatricula()
+            ?: return@withContext Result.failure(IllegalStateException("Sin cuenta titular guardada."))
+        val current = loadOwnerDashboard(mat)
+        val trimmed = customNombre.trim().take(80)
+        val ok = NativeBridge.setAlumnoPersonalizacion(mat, trimmed, current.customFotoPath)
+        if (ok) Result.success(Unit)
+        else Result.failure(IllegalStateException("No se pudo guardar el nombre."))
+    }
+
+    suspend fun saveCustomProfilePhoto(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+        if (isGuestSessionActive()) {
+            return@withContext Result.failure(IllegalStateException("No disponible en Modo Invitado."))
+        }
+        val mat = sessionStore.getMatricula()
+            ?: return@withContext Result.failure(IllegalStateException("Sin cuenta titular guardada."))
+        val current = loadOwnerDashboard(mat)
+        runCatching {
+            val destFile = copyAndOptimizeAvatar(mat, uri)
+            val ok = NativeBridge.setAlumnoPersonalizacion(mat, current.customNombre, destFile.absolutePath)
+            if (!ok) throw IllegalStateException("No se pudo guardar la foto en la base de datos.")
+            destFile.absolutePath
+        }
+    }
+
+    suspend fun saveProfileCustomization(
+        customNombre: String,
+        pendingPhotoUri: Uri?,
+        restoreOfficialPhoto: Boolean
+    ): Result<AlumnoPerfil> = withContext(Dispatchers.IO) {
+        if (isGuestSessionActive()) {
+            return@withContext Result.failure(IllegalStateException("No disponible en Modo Invitado."))
+        }
+        val mat = sessionStore.getMatricula()
+            ?: return@withContext Result.failure(IllegalStateException("Sin cuenta titular guardada."))
+        runCatching {
+            val current = loadOwnerDashboard(mat)
+            val trimmedName = customNombre.trim().take(80)
+            val nextFotoPath = when {
+                restoreOfficialPhoto -> {
+                    deleteCustomAvatarFiles(mat, keepPath = null)
+                    ""
+                }
+                pendingPhotoUri != null -> {
+                    copyAndOptimizeAvatar(mat, pendingPhotoUri).absolutePath
+                }
+                else -> current.customFotoPath
+            }
+            val ok = NativeBridge.setAlumnoPersonalizacion(mat, trimmedName, nextFotoPath)
+            if (!ok) {
+                throw IllegalStateException("No se pudo guardar la personalización del perfil.")
+            }
+            loadOwnerDashboard(mat)
+        }
+    }
+
+    private fun deleteCustomAvatarFiles(matricula: String, keepPath: String?) {
+        val dir = File(appContext.filesDir, "custom_avatars")
+        if (!dir.exists()) return
+        val prefix = "${matricula}_custom_"
+        dir.listFiles()?.forEach { file ->
+            if (file.name.startsWith(prefix) && file.absolutePath != keepPath) {
+                file.delete()
+            }
+        }
+    }
+
+    private fun copyAndOptimizeAvatar(matricula: String, uri: Uri): File {
+        val tempFile = File(appContext.cacheDir, "tmp_avatar_pick_${System.currentTimeMillis()}.img")
+        try {
+            val input = appContext.contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("No se pudo abrir la imagen seleccionada.")
+            input.use { src ->
+                FileOutputStream(tempFile).use { dst -> src.copyTo(dst) }
+            }
+
+            // Leer orientación EXIF usando ruta de archivo (compatible desde API 21)
+            val orientation = runCatching {
+                ExifInterface(tempFile.absolutePath).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+            // Paso 1: leer dimensiones sin decodificar píxeles completos
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
+            val maxTarget = 512
+            var sampleSize = 1
+            while ((bounds.outWidth / sampleSize) > maxTarget * 2 ||
+                (bounds.outHeight / sampleSize) > maxTarget * 2
+            ) {
+                sampleSize *= 2
+            }
+
+            // Paso 2: decodificar escalado
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = BitmapFactory.decodeFile(tempFile.absolutePath, decodeOpts)
+                ?: throw IllegalStateException("El archivo seleccionado no es una imagen válida.")
+
+            // Paso 3: rotar según EXIF y ajustar lado mayor a <= 512 px
+            val matrix = Matrix()
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+            }
+            val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+            if (rotated !== decoded) decoded.recycle()
+
+            val maxDim = maxOf(rotated.width, rotated.height)
+            val finalBmp = if (maxDim > maxTarget) {
+                val scale = maxTarget.toFloat() / maxDim.toFloat()
+                val targetW = (rotated.width * scale).toInt().coerceAtLeast(1)
+                val targetH = (rotated.height * scale).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(rotated, targetW, targetH, true).also {
+                    if (it !== rotated) rotated.recycle()
+                }
+            } else {
+                rotated
+            }
+
+            val dir = File(appContext.filesDir, "custom_avatars")
+            if (!dir.exists()) dir.mkdirs()
+            val destFile = File(dir, "${matricula}_custom_${System.currentTimeMillis()}.jpg")
+            FileOutputStream(destFile).use { out ->
+                finalBmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            }
+            finalBmp.recycle()
+
+            deleteCustomAvatarFiles(matricula, keepPath = destFile.absolutePath)
+            return destFile
+        } finally {
+            if (tempFile.exists()) tempFile.delete()
+        }
+    }
+
+    // --- Gestión de salida y cambio entre titular e invitado ---
+
+    private fun exitGuestSessionInternal() {
+        val hadGuest = guestCredentials != null || NativeBridge.isGuestSession()
+        if (hadGuest) {
+            guestHttpClient.logoutBestEffort()
+        }
+        guestHttpClient.clearMemoryCookies()
+        guestCredentials = null
+        NativeBridge.endGuestSession()
+        val guestAvatar = File(appContext.cacheDir, "guest_avatar.jpg")
+        if (guestAvatar.exists()) guestAvatar.delete()
+    }
+
+    fun resumeOwnerSession() {
+        exitGuestSessionInternal()
+    }
+
+    suspend fun exitGuestSession() = withContext(Dispatchers.IO) {
+        exitGuestSessionInternal()
+    }
+
+    suspend fun forgetOwnerAccount() = withContext(Dispatchers.IO) {
+        exitGuestSessionInternal()
         val mat = sessionStore.getMatricula().orEmpty()
-        httpClient.logoutBestEffort()
+        ownerHttpClient.logoutBestEffort()
+        ownerHttpClient.clearMemoryCookies()
         if (mat.isNotEmpty()) {
             NativeBridge.clearAcademicData(mat)
             File(appContext.filesDir, "avatars/$mat.jpg").delete()
         }
         sessionStore.clear()
     }
+
+    suspend fun logout() = forgetOwnerAccount()
 
     companion object {
         @Volatile

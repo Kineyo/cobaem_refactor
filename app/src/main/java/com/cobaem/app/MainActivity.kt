@@ -3,10 +3,17 @@ package com.cobaem.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.WindowCompat
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.cobaem.app.core.designsystem.CobaemCanvas
 import com.cobaem.app.core.designsystem.CobaemTheme
+import com.cobaem.app.core.designsystem.CobaemWineDark
 import com.cobaem.app.feature.about.AcercaDeScreen
 import com.cobaem.app.feature.academic.*
 import com.cobaem.app.feature.games.GamesHubScreen
@@ -18,10 +25,27 @@ import com.cobaem.app.feature.home.HomeScreen
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        @Suppress("DEPRECATION")
+        window.statusBarColor = CobaemWineDark.toArgb()
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = CobaemCanvas.toArgb()
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = true
+        }
+
         setContent {
             CobaemTheme {
                 val nav = rememberNavController()
-                NavHost(navController = nav, startDestination = "home") {
+                NavHost(
+                    navController = nav,
+                    startDestination = "home",
+                    enterTransition = { fadeIn(animationSpec = tween(180)) },
+                    exitTransition = { fadeOut(animationSpec = tween(180)) },
+                    popEnterTransition = { fadeIn(animationSpec = tween(180)) },
+                    popExitTransition = { fadeOut(animationSpec = tween(180)) }
+                ) {
                     composable("home") {
                         HomeScreen(onNavigate = { route -> nav.navigate(route) })
                     }
@@ -53,8 +77,8 @@ class MainActivity : ComponentActivity() {
                         EstudianteDashboardScreen(
                             onNavigate = { route -> nav.navigate(route) },
                             onLoggedOut = {
-                                nav.navigate("home") {
-                                    popUpTo("home") { inclusive = true }
+                                nav.navigate("login_estudiante") {
+                                    popUpTo("estudiante_dashboard") { inclusive = true }
                                 }
                             },
                             onBack = { nav.popBackStack() }

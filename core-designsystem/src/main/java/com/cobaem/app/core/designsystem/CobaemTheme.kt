@@ -10,77 +10,171 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Paleta institucional: fondo rojo profundo + recuadros beige de alto contraste
-val CobaemRedBackground = Color(0xFF8B1A1A)
-val CobaemRedTopBar = Color(0xFF661010)
-val CobaemRedPrimary = Color(0xFF9E1B1B)
-val CobaemRedSoftContainer = Color(0xFFECD5CE)
-val CobaemOnRedContainer = Color(0xFF6B0F0F)
-val CobaemBeigeCard = Color(0xFFF5EBD8)
-val CobaemBeigeElevated = Color(0xFFEADBC2)
-val CobaemBeigeBorder = Color(0xFFD2B995)
-val CobaemTextOnBeige = Color(0xFF1F1412)
-val CobaemTextMutedOnBeige = Color(0xFF5C4740)
-val CobaemTextOnRed = Color(0xFFFFF8EE)
+// Paleta institucional unificada COBAEM: rojo vino + blanco + hueso + carbón (100% opaca)
+val CobaemWine = Color(0xFF6E222E)
+val CobaemWineDark = Color(0xFF521720)
 
-// Aliases semánticos calibrados para legibilidad sobre beige
-val CobaemSlate = Color(0xFF334155)
-val CobaemAmber = Color(0xFF9A3412)
-val CobaemAmberContainer = Color(0xFFF6E0C5)
-val CobaemGreen = Color(0xFF14532D)
-val CobaemGreenContainer = Color(0xFFD6EBD9)
-val CobaemRedGrade = Color(0xFF991B1B)
-val CobaemRedContainer = CobaemRedSoftContainer
+val CobaemCanvas = Color(0xFFF4F3EF)
+val CobaemSurface = Color(0xFFFFFFFF)
+val CobaemSurfaceSubtle = Color(0xFFECEAE4)
+val CobaemBorder = Color(0xFFDDD9D0)
+val CobaemDivider = Color(0xFFE6E3DC)
+
+val CobaemTextPrimary = Color(0xFF1F1C1C)
+val CobaemTextSecondary = Color(0xFF5A5656)
+val CobaemTextMuted = Color(0xFF757270)
+
+val CobaemOnWine = Color(0xFFFFFFFF)
+val CobaemOnWineMuted = Color(0xFFE6D3D6)
+
+// Neutrales oscuros opacos (sin azul pizarra, dorado ni tonos lila/rosa)
+val CobaemCharcoal = Color(0xFF2B2627)
+val CobaemCharcoalDark = Color(0xFF1F1C1C)
+val CobaemCharcoalMuted = Color(0xFFCFCAC8)
+val CobaemLockedSurface = Color(0xFF3D3938)
+
+// Colores semánticos de calificaciones y estado (100% opacos sobre blanco)
+val CobaemGradePass = Color(0xFF2E7D32)
+val CobaemGradePassSoft = Color(0xFFE6F3E7)
+val CobaemGradeYellow = Color(0xFFC28200)
+val CobaemGradeYellowSoft = Color(0xFFFCF3DC)
+val CobaemGradeFail = Color(0xFFC62828)
+val CobaemGradeFailSoft = Color(0xFFFCE8E8)
+
+// Superficies sólidas neutras para minijuegos
+val CobaemGameSky = Color(0xFFFFFFFF)
+val CobaemGameGround = Color(0xFFECEAE4)
+val CobaemCactusDark = Color(0xFF163A2D)
+val CobaemCactusMid = Color(0xFF2E6F4E)
+val CobaemCactusEdge = Color(0xFF1F4E3D)
 
 private val LightColors = lightColorScheme(
-    primary = CobaemRedPrimary,
-    onPrimary = CobaemTextOnRed,
-    primaryContainer = CobaemRedSoftContainer,
-    onPrimaryContainer = CobaemOnRedContainer,
-    secondary = CobaemSlate,
-    onSecondary = CobaemTextOnRed,
-    secondaryContainer = CobaemBeigeElevated,
-    onSecondaryContainer = CobaemTextOnBeige,
-    tertiary = CobaemAmber,
-    onTertiary = CobaemTextOnRed,
-    tertiaryContainer = CobaemAmberContainer,
-    onTertiaryContainer = CobaemAmber,
-    background = CobaemRedBackground,
-    onBackground = CobaemTextOnRed,
-    surface = CobaemBeigeCard,
-    onSurface = CobaemTextOnBeige,
-    surfaceVariant = CobaemBeigeElevated,
-    onSurfaceVariant = CobaemTextMutedOnBeige,
-    outline = CobaemBeigeBorder
+    primary = CobaemWine,
+    onPrimary = CobaemOnWine,
+    primaryContainer = CobaemSurfaceSubtle,
+    onPrimaryContainer = CobaemWineDark,
+    secondary = CobaemWineDark,
+    onSecondary = CobaemOnWine,
+    secondaryContainer = CobaemSurfaceSubtle,
+    onSecondaryContainer = CobaemTextPrimary,
+    tertiary = CobaemCharcoal,
+    onTertiary = CobaemOnWine,
+    tertiaryContainer = CobaemSurfaceSubtle,
+    onTertiaryContainer = CobaemTextPrimary,
+    error = CobaemGradeFail,
+    onError = CobaemOnWine,
+    errorContainer = CobaemGradeFailSoft,
+    onErrorContainer = CobaemGradeFail,
+    background = CobaemCanvas,
+    onBackground = CobaemTextPrimary,
+    surface = CobaemSurface,
+    onSurface = CobaemTextPrimary,
+    surfaceVariant = CobaemSurfaceSubtle,
+    onSurfaceVariant = CobaemTextSecondary,
+    surfaceTint = CobaemSurface,
+    surfaceBright = CobaemSurface,
+    surfaceDim = CobaemSurfaceSubtle,
+    surfaceContainerLowest = CobaemSurface,
+    surfaceContainerLow = CobaemSurface,
+    surfaceContainer = CobaemSurface,
+    surfaceContainerHigh = CobaemSurfaceSubtle,
+    surfaceContainerHighest = CobaemSurfaceSubtle,
+    outline = CobaemBorder,
+    outlineVariant = CobaemDivider
 )
 
 private val DarkColors = darkColorScheme(
-    primary = CobaemRedPrimary,
-    onPrimary = CobaemTextOnRed,
-    primaryContainer = CobaemRedSoftContainer,
-    onPrimaryContainer = CobaemOnRedContainer,
-    secondary = Color(0xFF475569),
-    onSecondary = CobaemTextOnRed,
-    tertiary = CobaemAmber,
-    background = Color(0xFF5B1111),
-    onBackground = CobaemTextOnRed,
-    surface = Color(0xFFEDE0C8),
-    onSurface = CobaemTextOnBeige,
-    surfaceVariant = Color(0xFFDFCEB0),
-    onSurfaceVariant = CobaemTextMutedOnBeige,
-    outline = Color(0xFFC4A77D)
+    primary = Color(0xFF9E3A4A),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF2C2628),
+    onPrimaryContainer = Color(0xFFF5F2F2),
+    secondary = Color(0xFF7D2A38),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFF2C2628),
+    onSecondaryContainer = Color(0xFFF5F2F2),
+    tertiary = Color(0xFFB8B0B2),
+    onTertiary = Color(0xFF1F1C1C),
+    tertiaryContainer = Color(0xFF2C2628),
+    onTertiaryContainer = Color(0xFFF5F2F2),
+    error = Color(0xFFE57373),
+    onError = Color(0xFF1F1C1C),
+    errorContainer = Color(0xFF4A1B1B),
+    onErrorContainer = Color(0xFFFCE8E8),
+    background = Color(0xFF161314),
+    onBackground = Color(0xFFF5F2F2),
+    surface = Color(0xFF221D1F),
+    onSurface = Color(0xFFF5F2F2),
+    surfaceVariant = Color(0xFF2C2628),
+    onSurfaceVariant = Color(0xFFB8B0B2),
+    surfaceTint = Color(0xFF221D1F),
+    surfaceBright = Color(0xFF2C2628),
+    surfaceDim = Color(0xFF161314),
+    surfaceContainerLowest = Color(0xFF161314),
+    surfaceContainerLow = Color(0xFF1D191B),
+    surfaceContainer = Color(0xFF221D1F),
+    surfaceContainerHigh = Color(0xFF2C2628),
+    surfaceContainerHighest = Color(0xFF342D30),
+    outline = Color(0xFF42393C),
+    outlineVariant = Color(0xFF342D30)
 )
 
 private val CobaemTypography = Typography(
-    headlineSmall = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
-    titleLarge = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-    titleSmall = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
-    labelLarge = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-    labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    displaySmall = TextStyle(
+        fontSize = 36.sp,
+        lineHeight = 42.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.5).sp
+    ),
+    headlineSmall = TextStyle(
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.2).sp
+    ),
+    titleLarge = TextStyle(
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.1).sp
+    ),
+    titleMedium = TextStyle(
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.SemiBold
+    ),
+    titleSmall = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.SemiBold
+    ),
+    bodyMedium = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Normal
+    ),
+    bodySmall = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 17.sp,
+        fontWeight = FontWeight.Normal
+    ),
+    labelLarge = TextStyle(
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.1.sp
+    ),
+    labelMedium = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.1.sp
+    ),
+    labelSmall = TextStyle(
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.2.sp
+    )
 )
 
 @Composable

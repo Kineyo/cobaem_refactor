@@ -19,4 +19,5 @@ android {
 dependencies {
     implementation(project(":core-designsystem"))
     implementation(project(":core-data"))
+    implementation("androidx.activity:activity-compose:1.9.3")
 }

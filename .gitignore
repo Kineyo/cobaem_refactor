@@ -28,6 +28,6 @@ key.properties
 *.html
 *.js
 *.css
-*.txt
+cookies.txt
 SIADES/*
 

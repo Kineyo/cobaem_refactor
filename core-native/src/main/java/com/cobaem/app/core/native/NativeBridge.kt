@@ -27,6 +27,28 @@ object NativeBridge {
 
     fun coreInfo(): String = if (nativeLoaded) nativeCoreInfo() else "Backend nativo no disponible"
 
+    // --- Sesión Invitado aislada en SQLite3 :memory: ---
+
+    fun startGuestSession(): Boolean =
+        if (nativeLoaded) nativeStartGuestSession() else false
+
+    fun endGuestSession() {
+        if (nativeLoaded) nativeEndGuestSession()
+    }
+
+    fun isGuestSession(): Boolean =
+        if (nativeLoaded) nativeIsGuestSession() else false
+
+    fun getOwnerDashboardJson(matricula: String): String =
+        if (nativeLoaded) nativeGetOwnerDashboardJson(matricula) else "{\"valid\":false}"
+
+    fun setAlumnoPersonalizacion(matricula: String, customNombre: String, customFotoPath: String): Boolean =
+        if (nativeLoaded) nativeSetAlumnoPersonalizacion(matricula, customNombre, customFotoPath) else false
+
+    fun clearAlumnoPersonalizacion(matricula: String) {
+        if (nativeLoaded) nativeClearAlumnoPersonalizacion(matricula)
+    }
+
     fun shouldSync(seccion: String, maxAgeSeconds: Long = 86_400L): Boolean =
         if (nativeLoaded) nativeShouldSync(seccion, maxAgeSeconds) else true
 
@@ -129,6 +151,12 @@ object NativeBridge {
     // --- Declaraciones externas JNI ---
     private external fun nativeCoreInfo(): String
     private external fun nativeInitDatabase(dbPath: String): Boolean
+    private external fun nativeStartGuestSession(): Boolean
+    private external fun nativeEndGuestSession()
+    private external fun nativeIsGuestSession(): Boolean
+    private external fun nativeGetOwnerDashboardJson(matricula: String): String
+    private external fun nativeSetAlumnoPersonalizacion(matricula: String, customNombre: String, customFotoPath: String): Boolean
+    private external fun nativeClearAlumnoPersonalizacion(matricula: String)
     private external fun nativeShouldSync(seccion: String, maxAgeSeconds: Long): Boolean
     private external fun nativeLastSyncEpoch(seccion: String): Long
     private external fun nativeIngestDashboardHtml(matriculaHint: String, html: String): Boolean

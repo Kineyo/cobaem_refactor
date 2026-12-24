@@ -18,7 +18,11 @@ data class AlumnoPerfil(
     val plantel: String,
     val fotoLocalPath: String,
     val updatedAt: Long,
-    val valid: Boolean
+    val valid: Boolean,
+    val customNombre: String = "",
+    val nombreMostrado: String = nombreCompleto,
+    val customFotoPath: String = "",
+    val fotoEfectivaPath: String = fotoLocalPath
 )
 
 data class SemesterSummaryDto(

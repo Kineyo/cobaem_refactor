@@ -26,7 +26,7 @@ class DailySyncWorker(
             NativeBridge.initDatabase(dbPath)
         }
         val repo = CobaemRepository.getInstance(applicationContext)
-        if (!repo.hasSavedSession()) {
+        if (repo.isGuestSessionActive() || !repo.hasSavedSession()) {
             return Result.success()
         }
         val syncResult = repo.syncAll(force = false)

@@ -1,3 +1,4 @@
+#include <atomic>
 #include <jni.h>
 #include <mutex>
 #include <string>
@@ -9,8 +10,16 @@
 namespace {
 
 cobaem::db::OfflineDatabase g_db;
+cobaem::db::OfflineDatabase g_guest_db;
+std::atomic<bool> g_guest_active{false};
+std::mutex g_guest_mutex;
+
 cobaem::games::HormigaEngine g_hormiga;
 std::mutex g_hormiga_mutex;
+
+cobaem::db::OfflineDatabase& active_db() {
+    return g_guest_active.load() ? g_guest_db : g_db;
+}
 
 std::string from_jstring(JNIEnv* env, jstring s) {
     if (!s) return "";
@@ -31,7 +40,7 @@ extern "C" {
 
 JNIEXPORT jstring JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeCoreInfo(JNIEnv* env, jobject) {
-    return to_jstring(env, "C++17 NDK Backend + SQLite3 embebido + Motores de 3 juegos (API 21+)");
+    return to_jstring(env, "C++17 NDK Backend + SQLite3 embebido + Sesión Invitado RAM + Motores de 3 juegos (API 21+)");
 }
 
 JNIEXPORT jboolean JNICALL
@@ -39,24 +48,73 @@ Java_com_cobaem_app_core_native_NativeBridge_nativeInitDatabase(JNIEnv* env, job
     return g_db.init(from_jstring(env, dbPath)) ? JNI_TRUE : JNI_FALSE;
 }
 
+// --- Sesión Invitado aislada en SQLite3 :memory: ---
+
+JNIEXPORT jboolean JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeStartGuestSession(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(g_guest_mutex);
+    g_guest_active.store(false);
+    g_guest_db.close();
+    bool ok = g_guest_db.init(":memory:");
+    g_guest_active.store(ok);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeEndGuestSession(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(g_guest_mutex);
+    g_guest_active.store(false);
+    g_guest_db.close();
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeIsGuestSession(JNIEnv*, jobject) {
+    return g_guest_active.load() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeGetOwnerDashboardJson(JNIEnv* env, jobject, jstring matricula) {
+    return to_jstring(env, g_db.get_dashboard_json(from_jstring(env, matricula)));
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeSetAlumnoPersonalizacion(
+    JNIEnv* env, jobject, jstring matricula, jstring customNombre, jstring customFotoPath
+) {
+    return g_db.set_alumno_personalizacion(
+        from_jstring(env, matricula),
+        from_jstring(env, customNombre),
+        from_jstring(env, customFotoPath)
+    ) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeClearAlumnoPersonalizacion(
+    JNIEnv* env, jobject, jstring matricula
+) {
+    g_db.clear_alumno_personalizacion(from_jstring(env, matricula));
+}
+
+// --- Operaciones académicas (enrutan a g_guest_db cuando Modo Invitado está activo) ---
+
 JNIEXPORT jboolean JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeShouldSync(
     JNIEnv* env, jobject, jstring seccion, jlong maxAgeSeconds
 ) {
-    return g_db.should_sync(from_jstring(env, seccion), static_cast<int64_t>(maxAgeSeconds))
+    return active_db().should_sync(from_jstring(env, seccion), static_cast<int64_t>(maxAgeSeconds))
         ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jlong JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeLastSyncEpoch(JNIEnv* env, jobject, jstring seccion) {
-    return static_cast<jlong>(g_db.last_sync_epoch(from_jstring(env, seccion)));
+    return static_cast<jlong>(active_db().last_sync_epoch(from_jstring(env, seccion)));
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeIngestDashboardHtml(
     JNIEnv* env, jobject, jstring matriculaHint, jstring html
 ) {
-    return g_db.ingest_dashboard_html(from_jstring(env, matriculaHint), from_jstring(env, html))
+    return active_db().ingest_dashboard_html(from_jstring(env, matriculaHint), from_jstring(env, html))
         ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -64,7 +122,7 @@ JNIEXPORT jboolean JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeIngestCalificacionesHtml(
     JNIEnv* env, jobject, jstring matricula, jstring html
 ) {
-    return g_db.ingest_calificaciones_html(from_jstring(env, matricula), from_jstring(env, html))
+    return active_db().ingest_calificaciones_html(from_jstring(env, matricula), from_jstring(env, html))
         ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -72,7 +130,7 @@ JNIEXPORT jboolean JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeIngestMateriasHtml(
     JNIEnv* env, jobject, jstring matricula, jstring html
 ) {
-    return g_db.ingest_materias_html(from_jstring(env, matricula), from_jstring(env, html))
+    return active_db().ingest_materias_html(from_jstring(env, matricula), from_jstring(env, html))
         ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -80,7 +138,7 @@ JNIEXPORT jboolean JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeIngestPagosHtml(
     JNIEnv* env, jobject, jstring matricula, jstring html
 ) {
-    return g_db.ingest_pagos_html(from_jstring(env, matricula), from_jstring(env, html))
+    return active_db().ingest_pagos_html(from_jstring(env, matricula), from_jstring(env, html))
         ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -88,7 +146,7 @@ JNIEXPORT jboolean JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeIngestDocentesHtml(
     JNIEnv* env, jobject, jstring matricula, jstring html
 ) {
-    return g_db.ingest_docentes_html(from_jstring(env, matricula), from_jstring(env, html))
+    return active_db().ingest_docentes_html(from_jstring(env, matricula), from_jstring(env, html))
         ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -96,7 +154,7 @@ JNIEXPORT jboolean JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeIngestEvaluacionHtml(
     JNIEnv* env, jobject, jstring matricula, jstring html
 ) {
-    return g_db.ingest_evaluacion_html(from_jstring(env, matricula), from_jstring(env, html))
+    return active_db().ingest_evaluacion_html(from_jstring(env, matricula), from_jstring(env, html))
         ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -104,7 +162,7 @@ JNIEXPORT jboolean JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeIngestSolicitudHtml(
     JNIEnv* env, jobject, jstring matricula, jstring tipo, jstring html
 ) {
-    return g_db.ingest_solicitud_html(
+    return active_db().ingest_solicitud_html(
         from_jstring(env, matricula),
         from_jstring(env, tipo),
         from_jstring(env, html)
@@ -115,54 +173,54 @@ JNIEXPORT void JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeUpdateFotoPath(
     JNIEnv* env, jobject, jstring matricula, jstring localPath
 ) {
-    g_db.update_foto_path(from_jstring(env, matricula), from_jstring(env, localPath));
+    active_db().update_foto_path(from_jstring(env, matricula), from_jstring(env, localPath));
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeGetDashboardJson(JNIEnv* env, jobject, jstring matricula) {
-    return to_jstring(env, g_db.get_dashboard_json(from_jstring(env, matricula)));
+    return to_jstring(env, active_db().get_dashboard_json(from_jstring(env, matricula)));
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeGetCalificacionesJson(
     JNIEnv* env, jobject, jstring matricula, jint semestreFilter
 ) {
-    return to_jstring(env, g_db.get_calificaciones_json(from_jstring(env, matricula), static_cast<int>(semestreFilter)));
+    return to_jstring(env, active_db().get_calificaciones_json(from_jstring(env, matricula), static_cast<int>(semestreFilter)));
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeGetMateriasJson(JNIEnv* env, jobject, jstring matricula) {
-    return to_jstring(env, g_db.get_materias_json(from_jstring(env, matricula)));
+    return to_jstring(env, active_db().get_materias_json(from_jstring(env, matricula)));
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeGetPagosJson(JNIEnv* env, jobject, jstring matricula) {
-    return to_jstring(env, g_db.get_pagos_json(from_jstring(env, matricula)));
+    return to_jstring(env, active_db().get_pagos_json(from_jstring(env, matricula)));
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeGetDocentesJson(JNIEnv* env, jobject, jstring matricula) {
-    return to_jstring(env, g_db.get_docentes_json(from_jstring(env, matricula)));
+    return to_jstring(env, active_db().get_docentes_json(from_jstring(env, matricula)));
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeGetSeccionEstadoJson(
     JNIEnv* env, jobject, jstring matricula, jstring seccion
 ) {
-    return to_jstring(env, g_db.get_seccion_estado_json(from_jstring(env, matricula), from_jstring(env, seccion)));
+    return to_jstring(env, active_db().get_seccion_estado_json(from_jstring(env, matricula), from_jstring(env, seccion)));
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeGetSyncStatusJson(JNIEnv* env, jobject) {
-    return to_jstring(env, g_db.get_sync_status_json());
+    return to_jstring(env, active_db().get_sync_status_json());
 }
 
 JNIEXPORT void JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeClearAcademicData(JNIEnv* env, jobject, jstring matricula) {
-    g_db.clear_academic_data(from_jstring(env, matricula));
+    active_db().clear_academic_data(from_jstring(env, matricula));
 }
 
-// --- Juegos ---
+// --- Juegos (siempre persisten en g_db) ---
 
 JNIEXPORT void JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeHormigaReset(JNIEnv*, jobject) {

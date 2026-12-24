@@ -1,6 +1,5 @@
 package com.cobaem.app.feature.games
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,13 +8,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.cobaem.app.core.designsystem.CobaemTopBar
+import com.cobaem.app.core.designsystem.*
 import com.cobaem.app.core.native.NativeBridge
 
 @Composable
@@ -30,9 +36,11 @@ fun GamesHubScreen(
     val reflejoBest = remember { NativeBridge.getHighScore("reflejo_2p") }
 
     Scaffold(
+        containerColor = CobaemCanvas,
         topBar = {
             CobaemTopBar(
                 title = "Juegos",
+                subtitle = "Minijuegos COBAEM",
                 onBack = onBack
             )
         }
@@ -40,19 +48,22 @@ fun GamesHubScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(CobaemCanvas)
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
+            CobaemBandedCard(
+                headerTitle = "Minijuegos COBAEM",
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 shadowElevation = 2.dp
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(CobaemSurface)
+                ) {
                     GameRow(
                         title = "Hormiga Run",
                         desc = "Salto variable y velocidad progresiva.",
@@ -60,7 +71,7 @@ fun GamesHubScreen(
                         icon = Icons.Rounded.BugReport,
                         onClick = onOpenHormiga
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+                    HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
                     GameRow(
                         title = "Dilemas en 10 Segundos",
                         desc = "Valores: Empatía, Justicia y Bienestar.",
@@ -68,7 +79,7 @@ fun GamesHubScreen(
                         icon = Icons.Rounded.Balance,
                         onClick = onOpenDilemas
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+                    HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
                     GameRow(
                         title = "Reflejo Matemático / Lógico (2P)",
                         desc = "Pantalla partida: cálculo, comparación y Stroop.",
@@ -98,32 +109,45 @@ private fun GameRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = title,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(30.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(CobaemWine),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = CobaemOnWine,
+                modifier = Modifier.size(24.dp)
+            )
+        }
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = CobaemTextPrimary
+            )
             Text(
                 text = desc,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = CobaemTextSecondary
             )
-            Text(
+            CobaemStatusPill(
                 text = recordLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary
+                containerColor = CobaemSurfaceSubtle,
+                contentColor = CobaemWine
             )
         }
         Icon(
             imageVector = Icons.Rounded.ChevronRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = CobaemTextMuted
         )
     }
 }

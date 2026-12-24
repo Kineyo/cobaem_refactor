@@ -5,13 +5,13 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -38,13 +38,7 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
         }
     }
 
-    val tiles = listOf(
-        HomeTile(
-            title = "Estudiante",
-            subtitle = "Calificaciones y trámites",
-            icon = Icons.Rounded.School,
-            action = { onNavigate("auto_login") }
-        ),
+    val institutionalTiles = listOf(
         HomeTile(
             title = "Docentes",
             subtitle = "Panel y acceso web",
@@ -64,17 +58,20 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
             action = { openUrl(SiadesEndpoints.PORTAL_WEB_URL) }
         ),
         HomeTile(
+            title = "Redes Oficiales",
+            subtitle = "Facebook COBAEM",
+            icon = Icons.Rounded.Public,
+            action = { openUrl(SiadesEndpoints.REDES_FACEBOOK_URL) }
+        )
+    )
+
+    val communityTiles = listOf(
+        HomeTile(
             title = "Juegos",
             subtitle = "Hormiga Run y 2 más",
             icon = Icons.Rounded.SportsEsports,
             badge = "3",
             action = { onNavigate("games") }
-        ),
-        HomeTile(
-            title = "Redes",
-            subtitle = "Facebook COBAEM",
-            icon = Icons.Rounded.Public,
-            action = { openUrl(SiadesEndpoints.REDES_FACEBOOK_URL) }
         ),
         HomeTile(
             title = "Acerca de",
@@ -85,6 +82,7 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
     )
 
     Scaffold(
+        containerColor = CobaemCanvas,
         topBar = {
             CobaemTopBar(
                 title = "COBAEM",
@@ -95,17 +93,25 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(CobaemCanvas)
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             InstitutionalHeader(showBanner = true)
 
-            // Cuadrícula de 2 columnas
-            val rows = tiles.chunked(2)
-            rows.forEach { rowItems ->
+            CobaemFeaturedActionCard(
+                title = "Portal del Estudiante",
+                subtitle = "Consulta calificaciones, materias, pagos y trámites escolares.",
+                icon = Icons.Rounded.School,
+                badge = "SIADES",
+                onClick = { onNavigate("auto_login") }
+            )
+
+            CobaemSectionHeader(title = "Servicios Institucionales")
+
+            institutionalTiles.chunked(2).forEach { rowItems ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -120,16 +126,31 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    if (rowItems.size == 1) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
+                }
+            }
+
+            CobaemSectionHeader(title = "Comunidad y Aplicación")
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                communityTiles.forEach { tile ->
+                    SectionTileCard(
+                        title = tile.title,
+                        subtitle = tile.subtitle,
+                        icon = tile.icon,
+                        badge = tile.badge,
+                        onClick = tile.action,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
             Text(
                 text = "Copyright © COBAEM 2026 · v2.0.0-modular",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f),
+                color = CobaemTextMuted,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()

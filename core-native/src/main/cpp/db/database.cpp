@@ -195,6 +195,13 @@ bool OfflineDatabase::create_schema() {
             last_status TEXT
         );
 
+        CREATE TABLE IF NOT EXISTS alumno_personalizacion (
+            matricula TEXT PRIMARY KEY,
+            custom_nombre TEXT NOT NULL DEFAULT '',
+            custom_foto_path TEXT NOT NULL DEFAULT '',
+            updated_at INTEGER NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS game_highscores (
             game_id TEXT PRIMARY KEY,
             best_score INTEGER NOT NULL DEFAULT 0,
@@ -639,15 +646,60 @@ void OfflineDatabase::update_foto_path(const std::string& matricula, const std::
     }
 }
 
+bool OfflineDatabase::set_alumno_personalizacion(
+    const std::string& matricula,
+    const std::string& custom_nombre,
+    const std::string& custom_foto_path
+) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!db_ || matricula.empty()) return false;
+    sqlite3_stmt* stmt = nullptr;
+    const char* sql = R"SQL(
+        INSERT INTO alumno_personalizacion(matricula, custom_nombre, custom_foto_path, updated_at)
+        VALUES(?, ?, ?, ?)
+        ON CONFLICT(matricula) DO UPDATE SET
+            custom_nombre = excluded.custom_nombre,
+            custom_foto_path = excluded.custom_foto_path,
+            updated_at = excluded.updated_at;
+    )SQL";
+    bool ok = false;
+    if (sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr) == SQLITE_OK) {
+        bind_text(stmt, 1, matricula);
+        bind_text(stmt, 2, custom_nombre);
+        bind_text(stmt, 3, custom_foto_path);
+        sqlite3_bind_int64(stmt, 4, now_epoch());
+        ok = (sqlite3_step(stmt) == SQLITE_DONE);
+        sqlite3_finalize(stmt);
+    }
+    return ok;
+}
+
+void OfflineDatabase::clear_alumno_personalizacion(const std::string& matricula) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!db_) return;
+    if (matricula.empty()) {
+        exec_sql("DELETE FROM alumno_personalizacion;");
+        return;
+    }
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db_, "DELETE FROM alumno_personalizacion WHERE matricula = ?;", -1, &stmt, nullptr) == SQLITE_OK) {
+        bind_text(stmt, 1, matricula);
+        sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+    }
+}
+
 std::string OfflineDatabase::get_dashboard_json(const std::string& matricula) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!db_) return "{}";
     sqlite3_stmt* stmt = nullptr;
     const char* sql = R"SQL(
-        SELECT matricula, nombre_completo, estado, inscrito, capacitacion,
-               semestre, grupo_actual, plantel, foto_local_path, updated_at
-        FROM alumno_perfil
-        WHERE matricula = ? LIMIT 1;
+        SELECT a.matricula, a.nombre_completo, a.estado, a.inscrito, a.capacitacion,
+               a.semestre, a.grupo_actual, a.plantel, a.foto_local_path, a.updated_at,
+               COALESCE(p.custom_nombre, ''), COALESCE(p.custom_foto_path, '')
+        FROM alumno_perfil a
+        LEFT JOIN alumno_personalizacion p ON p.matricula = a.matricula
+        WHERE a.matricula = ? LIMIT 1;
     )SQL";
     std::ostringstream oss;
     oss << "{";
@@ -656,15 +708,26 @@ std::string OfflineDatabase::get_dashboard_json(const std::string& matricula) {
         bind_text(stmt, 1, matricula);
         if (sqlite3_step(stmt) == SQLITE_ROW) {
             found = true;
+            std::string official_name = col_text(stmt, 1);
+            std::string official_foto = col_text(stmt, 8);
+            std::string custom_name = col_text(stmt, 10);
+            std::string custom_foto = col_text(stmt, 11);
+            std::string display_name = !custom_name.empty() ? custom_name : official_name;
+            std::string effective_foto = !custom_foto.empty() ? custom_foto : official_foto;
+
             oss << "\"matricula\":\"" << json_escape(col_text(stmt, 0)) << "\","
-                << "\"nombreCompleto\":\"" << json_escape(col_text(stmt, 1)) << "\","
+                << "\"nombreCompleto\":\"" << json_escape(official_name) << "\","
+                << "\"customNombre\":\"" << json_escape(custom_name) << "\","
+                << "\"nombreMostrado\":\"" << json_escape(display_name) << "\","
                 << "\"estado\":\"" << json_escape(col_text(stmt, 2)) << "\","
                 << "\"inscrito\":\"" << json_escape(col_text(stmt, 3)) << "\","
                 << "\"capacitacion\":\"" << json_escape(col_text(stmt, 4)) << "\","
                 << "\"semestre\":\"" << json_escape(col_text(stmt, 5)) << "\","
                 << "\"grupoActual\":\"" << json_escape(col_text(stmt, 6)) << "\","
                 << "\"plantel\":\"" << json_escape(col_text(stmt, 7)) << "\","
-                << "\"fotoLocalPath\":\"" << json_escape(col_text(stmt, 8)) << "\","
+                << "\"fotoLocalPath\":\"" << json_escape(official_foto) << "\","
+                << "\"customFotoPath\":\"" << json_escape(custom_foto) << "\","
+                << "\"fotoEfectivaPath\":\"" << json_escape(effective_foto) << "\","
                 << "\"updatedAt\":" << sqlite3_column_int64(stmt, 9) << ","
                 << "\"valid\":true";
         }

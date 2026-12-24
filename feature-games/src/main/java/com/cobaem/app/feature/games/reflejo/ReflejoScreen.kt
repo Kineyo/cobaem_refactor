@@ -1,8 +1,10 @@
 package com.cobaem.app.feature.games.reflejo
 
 import android.graphics.Color as AndroidColor
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -11,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.cobaem.app.core.designsystem.*
 import com.cobaem.app.core.native.NativeBridge
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -30,7 +33,7 @@ private fun newChallenge(seed: Int, difficulty: Int): RoundChallenge {
     return runCatching {
         val o = JSONObject(raw)
         val hex = o.optString("inkColor", "#FFFFFF")
-        val ink = runCatching { Color(AndroidColor.parseColor(hex)) }.getOrDefault(Color.White)
+        val ink = runCatching { Color(AndroidColor.parseColor(hex)) }.getOrDefault(CobaemOnWine)
         RoundChallenge(
             tipo = o.optString("tipo", "math"),
             prompt = o.optString("prompt", "1 + 1 = ?"),
@@ -40,7 +43,7 @@ private fun newChallenge(seed: Int, difficulty: Int): RoundChallenge {
             correct = o.optString("correct", "2")
         )
     }.getOrElse {
-        RoundChallenge("math", "2 + 2 = ?", "", Color.White, listOf("4", "5"), "4")
+        RoundChallenge("math", "2 + 2 = ?", "", CobaemOnWine, listOf("4", "5"), "4")
     }
 }
 
@@ -104,20 +107,24 @@ fun ReflejoScreen(onBack: () -> Unit) {
             locked = p2Locked,
             winner = winner,
             challenge = challenge,
-            bgColor = Color(0xFF1E293B), // Pizarra escolar
+            bgColor = CobaemCharcoal,
+            panelColor = CobaemCharcoalDark,
+            mutedColor = CobaemCharcoalMuted,
             rotated = true,
             onAnswer = { answer(2, it) },
             onReset = ::reset,
             modifier = Modifier.weight(1f)
         )
-        HorizontalDivider(thickness = 3.dp, color = Color.White)
+        HorizontalDivider(thickness = 3.dp, color = CobaemSurface)
         PlayerHalf(
             label = "Jugador 1",
             score = p1Score,
             locked = p1Locked,
             winner = winner,
             challenge = challenge,
-            bgColor = Color(0xFF9B1C1C), // Rojo institucional
+            bgColor = CobaemWine,
+            panelColor = CobaemWineDark,
+            mutedColor = CobaemOnWineMuted,
             rotated = false,
             onAnswer = { answer(1, it) },
             onReset = ::reset,
@@ -135,6 +142,8 @@ private fun PlayerHalf(
     winner: String?,
     challenge: RoundChallenge,
     bgColor: Color,
+    panelColor: Color,
+    mutedColor: Color,
     rotated: Boolean,
     onAnswer: (String) -> Unit,
     onReset: () -> Unit,
@@ -146,11 +155,12 @@ private fun PlayerHalf(
         "stroop" -> "STROOP"
         else -> "CÁLCULO"
     }
+    val activeBg = if (locked) CobaemLockedSurface else bgColor
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(if (locked) Color(0xFF44403C) else bgColor)
+            .background(activeBg)
             .graphicsLayer { rotationZ = if (rotated) 180f else 0f }
             .padding(20.dp),
         contentAlignment = Alignment.Center
@@ -161,51 +171,64 @@ private fun PlayerHalf(
         ) {
             Text(
                 text = "$label · $score / 10",
-                color = Color.White.copy(alpha = 0.9f),
+                color = CobaemOnWine,
                 style = MaterialTheme.typography.titleMedium
             )
             if (winner != null) {
                 Text(
                     text = "Ganó: $winner",
-                    color = Color.White,
+                    color = CobaemOnWine,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(
                         onClick = onReset,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = bgColor)
-                    ) { Text("Reiniciar") }
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = CobaemSurface,
+                            contentColor = bgColor
+                        )
+                    ) { Text("Reiniciar", fontWeight = FontWeight.Bold) }
                     if (onBack != null) {
                         OutlinedButton(
                             onClick = onBack,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
-                        ) { Text("Salir") }
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, CobaemOnWine),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = panelColor,
+                                contentColor = CobaemOnWine
+                            )
+                        ) { Text("Salir", fontWeight = FontWeight.SemiBold) }
                     }
                 }
             } else {
                 Text(
                     text = modeLabel,
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = mutedColor,
                     style = MaterialTheme.typography.labelSmall
                 )
-                val promptBoxColor = if (challenge.tipo == "stroop") Color.White else Color.Transparent
+                val promptBoxColor = when {
+                    locked -> CobaemLockedSurface
+                    challenge.tipo == "stroop" -> CobaemSurface
+                    else -> panelColor
+                }
                 Surface(
                     color = promptBoxColor,
-                    shape = MaterialTheme.shapes.medium
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
                         text = if (locked) "Bloqueado 1s" else challenge.prompt,
-                        color = if (locked) Color.White else challenge.inkColor,
+                        color = if (locked) CobaemOnWine else challenge.inkColor,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
                     )
                 }
                 if (challenge.hint.isNotBlank() && !locked) {
                     Text(
                         text = challenge.hint,
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = mutedColor,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -214,13 +237,22 @@ private fun PlayerHalf(
                         Button(
                             onClick = { onAnswer(opt) },
                             enabled = !locked,
+                            shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White,
-                                contentColor = bgColor
+                                containerColor = CobaemSurface,
+                                contentColor = bgColor,
+                                disabledContainerColor = CobaemSurfaceSubtle,
+                                disabledContentColor = CobaemTextMuted
                             ),
-                            modifier = Modifier.widthIn(min = 110.dp)
+                            modifier = Modifier
+                                .widthIn(min = 112.dp)
+                                .height(48.dp)
                         ) {
-                            Text(opt, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = opt,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }

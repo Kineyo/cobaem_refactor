@@ -14,16 +14,13 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.cobaem.app.core.designsystem.CobaemTopBar
+import com.cobaem.app.core.designsystem.*
 import com.cobaem.app.core.designsystem.R as DesignR
 import com.cobaem.app.core.native.NativeBridge
 import com.cobaem.app.feature.games.R as GamesR
@@ -76,7 +73,6 @@ fun HormigaRunScreen(onBack: () -> Unit) {
         restartGame()
     }
 
-    // Loop de simulación sincronizado con VSync, delegando el paso físico a C++17.
     LaunchedEffect(playing, gameRunId) {
         if (!playing) return@LaunchedEffect
         var lastMs = withFrameMillis { it }
@@ -99,13 +95,14 @@ fun HormigaRunScreen(onBack: () -> Unit) {
     }
 
     val gameBg = Brush.verticalGradient(
-        0.0f to Color(0xFFFFF5F5),
-        0.76f to Color.White,
-        0.76f to Color(0xFFF3ECEA),
-        1.0f to Color(0xFFF3ECEA)
+        0.0f to CobaemGameSky,
+        0.76f to CobaemSurface,
+        0.76f to CobaemGameGround,
+        1.0f to CobaemGameGround
     )
 
     Scaffold(
+        containerColor = CobaemCanvas,
         topBar = {
             CobaemTopBar(
                 title = "Hormiga Run",
@@ -117,7 +114,7 @@ fun HormigaRunScreen(onBack: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(CobaemCanvas)
                 .padding(padding)
                 .pointerInput(gameOver, playing) {
                     detectTapGestures(
@@ -132,132 +129,138 @@ fun HormigaRunScreen(onBack: () -> Unit) {
                         }
                     )
                 }
-                .padding(horizontal = 12.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
+            CobaemCard(
                 shape = RoundedCornerShape(14.dp),
-                shadowElevation = 4.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                shadowElevation = 3.dp
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    // Cabecera unificada: logos + marcador
-                    Row(
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(CobaemSurface)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Image(
+                        painter = painterResource(id = DesignR.drawable.logo_cobaem),
+                        contentDescription = "COBAEM",
+                        modifier = Modifier.height(28.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                    CobaemStatusPill(
+                        text = "Puntos: $score  |  Récord: $bestScore",
+                        containerColor = CobaemSurfaceSubtle,
+                        contentColor = CobaemWine
+                    )
+                    Image(
+                        painter = painterResource(id = DesignR.drawable.logo_edomex),
+                        contentDescription = "EDOMEX",
+                        modifier = Modifier.height(28.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+
+                HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(250.dp)
+                        .background(gameBg)
+                        .clip(RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp))
+                ) {
+                    // Línea de suelo sólida
+                    Box(
                         modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .offset(y = (-48).dp)
                             .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surface)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .height(3.dp)
+                            .background(CobaemWine)
+                    )
+
+                    // Obstáculo (cactus)
+                    Canvas(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .offset(x = obstacleX.dp, y = (-51).dp)
+                            .size(width = 35.dp, height = 55.dp)
                     ) {
-                        Image(
-                            painter = painterResource(id = DesignR.drawable.logo_cobaem),
-                            contentDescription = "COBAEM",
-                            modifier = Modifier.height(30.dp),
-                            contentScale = ContentScale.Fit
+                        val obsBrush = Brush.horizontalGradient(
+                            listOf(CobaemCactusEdge, CobaemCactusMid, CobaemCactusDark)
                         )
-                        Text(
-                            text = "Puntos: $score  |  Récord: $bestScore",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1
+                        drawRoundRect(
+                            brush = obsBrush,
+                            size = size,
+                            cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
                         )
-                        Image(
-                            painter = painterResource(id = DesignR.drawable.logo_edomex),
-                            contentDescription = "EDOMEX",
-                            modifier = Modifier.height(30.dp),
-                            contentScale = ContentScale.Fit
+                        drawCircle(
+                            color = CobaemCactusEdge,
+                            radius = 9.dp.toPx(),
+                            center = Offset(-4.dp.toPx(), 19.dp.toPx())
+                        )
+                        drawCircle(
+                            color = CobaemCactusEdge,
+                            radius = 9.dp.toPx(),
+                            center = Offset(size.width + 4.dp.toPx(), 34.dp.toPx())
                         )
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
-
-                    // Área del juego
-                    Box(
+                    // Mascota Hormiga
+                    val antY = -51f - antHeight + if (!jumping) runningY else 0f
+                    val antRot = if (!jumping) runningRotation else 0f
+                    Image(
+                        painter = painterResource(id = GamesR.drawable.hormiga_mascot),
+                        contentDescription = "Hormiga",
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(250.dp)
-                            .background(gameBg)
-                            .clip(RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp))
-                    ) {
-                        // Línea de suelo
+                            .align(Alignment.BottomStart)
+                            .offset(x = 32.dp, y = antY.dp)
+                            .width(78.dp)
+                            .rotate(antRot),
+                        contentScale = ContentScale.Fit
+                    )
+
+                    if (gameOver) {
                         Box(
                             modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .offset(y = (-48).dp)
-                                .fillMaxWidth()
-                                .height(3.dp)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
-                        )
-
-                        // Obstáculo (cactus)
-                        Canvas(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .offset(x = obstacleX.dp, y = (-51).dp)
-                                .size(width = 35.dp, height = 55.dp)
+                                .fillMaxSize()
+                                .background(CobaemCanvas),
+                            contentAlignment = Alignment.Center
                         ) {
-                            val obsBrush = Brush.horizontalGradient(
-                                listOf(Color(0xFF1F4E3D), Color(0xFF2E6F4E), Color(0xFF163A2D))
-                            )
-                            drawRoundRect(
-                                brush = obsBrush,
-                                size = size,
-                                cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
-                            )
-                            drawCircle(
-                                color = Color(0xFF1F4E3D),
-                                radius = 9.dp.toPx(),
-                                center = Offset(-4.dp.toPx(), 19.dp.toPx())
-                            )
-                            drawCircle(
-                                color = Color(0xFF1F4E3D),
-                                radius = 9.dp.toPx(),
-                                center = Offset(size.width + 4.dp.toPx(), 34.dp.toPx())
-                            )
-                        }
-
-                        // Mascota Hormiga
-                        val antY = -51f - antHeight + if (!jumping) runningY else 0f
-                        val antRot = if (!jumping) runningRotation else 0f
-                        Image(
-                            painter = painterResource(id = GamesR.drawable.hormiga_mascot),
-                            contentDescription = "Hormiga",
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .offset(x = 32.dp, y = antY.dp)
-                                .width(78.dp)
-                                .rotate(antRot),
-                            contentScale = ContentScale.Fit
-                        )
-
-                        if (gameOver) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color(0xE8FFFFFF)),
-                                contentAlignment = Alignment.Center
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = CobaemSurface,
+                                border = BorderStroke(1.dp, CobaemBorder),
+                                shadowElevation = 3.dp
                             ) {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.padding(16.dp)
+                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
                                 ) {
                                     Text(
                                         text = "Juego terminado",
                                         style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = CobaemWine
                                     )
                                     Text(
                                         text = "Puntuación: $score · Récord: $bestScore",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = CobaemTextSecondary
                                     )
-                                    Button(onClick = { restartGame() }) {
-                                        Text("Reintentar")
+                                    Button(
+                                        onClick = { restartGame() },
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = CobaemWine,
+                                            contentColor = CobaemOnWine
+                                        )
+                                    ) {
+                                        Text("Reintentar", fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
@@ -266,23 +269,44 @@ fun HormigaRunScreen(onBack: () -> Unit) {
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Toca la pantalla para saltar. Mantén presionado para un salto más alto.",
+                style = MaterialTheme.typography.bodySmall,
+                fontSize = 12.sp,
+                color = CobaemTextSecondary
+            )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedButton(
                     onClick = onBack,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    )
-                ) { Text("Volver") }
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, CobaemBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = CobaemSurface,
+                        contentColor = CobaemTextPrimary
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                ) {
+                    Text("Volver", fontWeight = FontWeight.SemiBold)
+                }
                 Button(
                     onClick = { restartGame() },
+                    shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.primary
-                    )
-                ) { Text("Reiniciar") }
+                        containerColor = CobaemWine,
+                        contentColor = CobaemOnWine
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                ) {
+                    Text("Reiniciar", fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }

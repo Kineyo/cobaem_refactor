@@ -129,6 +129,62 @@ int main() {
         assert(database.submit_score("hormiga_run", 42, "{}"));
         assert(database.submit_score("hormiga_run", 10, "{}"));
         assert(database.get_high_score("hormiga_run") == 42);
+
+        // Personalización persistente aislada de alumno_perfil
+        std::string dash_v1 = R"(
+            <div><h3>Nombre completo</h3><h3>ALUMNO OFICIAL V1</h3>
+            <h3>No. Cuenta</h3><h3>000000000001</h3>
+            <h3>Semestre</h3><h3>4</h3></div>
+        )";
+        assert(database.ingest_dashboard_html("000000000001", dash_v1));
+        database.update_foto_path("000000000001", "/data/avatars/000000000001.jpg");
+        assert(database.set_alumno_personalizacion("000000000001", "Mi Apodo", "/data/custom_avatars/custom.jpg"));
+
+        auto pj1 = database.get_dashboard_json("000000000001");
+        assert(pj1.find("\"nombreCompleto\":\"ALUMNO OFICIAL V1\"") != std::string::npos);
+        assert(pj1.find("\"customNombre\":\"Mi Apodo\"") != std::string::npos);
+        assert(pj1.find("\"nombreMostrado\":\"Mi Apodo\"") != std::string::npos);
+        assert(pj1.find("\"fotoEfectivaPath\":\"/data/custom_avatars/custom.jpg\"") != std::string::npos);
+
+        // Al resincronizar el perfil oficial y su foto oficial, NO se sobrescribe la personalización
+        std::string dash_v2 = R"(
+            <div><h3>Nombre completo</h3><h3>ALUMNO OFICIAL V2</h3>
+            <h3>No. Cuenta</h3><h3>000000000001</h3>
+            <h3>Semestre</h3><h3>5</h3></div>
+        )";
+        assert(database.ingest_dashboard_html("000000000001", dash_v2));
+        database.update_foto_path("000000000001", "/data/avatars/000000000001_new.jpg");
+        auto pj2 = database.get_dashboard_json("000000000001");
+        assert(pj2.find("\"nombreCompleto\":\"ALUMNO OFICIAL V2\"") != std::string::npos);
+        assert(pj2.find("\"semestre\":\"5\"") != std::string::npos);
+        assert(pj2.find("\"customNombre\":\"Mi Apodo\"") != std::string::npos);
+        assert(pj2.find("\"nombreMostrado\":\"Mi Apodo\"") != std::string::npos);
+        assert(pj2.find("\"fotoLocalPath\":\"/data/avatars/000000000001_new.jpg\"") != std::string::npos);
+        assert(pj2.find("\"fotoEfectivaPath\":\"/data/custom_avatars/custom.jpg\"") != std::string::npos);
+
+        // Al limpiar la personalización, regresa al nombre y foto oficial
+        database.clear_alumno_personalizacion("000000000001");
+        auto pj3 = database.get_dashboard_json("000000000001");
+        assert(pj3.find("\"nombreMostrado\":\"ALUMNO OFICIAL V2\"") != std::string::npos);
+        assert(pj3.find("\"fotoEfectivaPath\":\"/data/avatars/000000000001_new.jpg\"") != std::string::npos);
+
+        // Base de datos :memory: de Modo Invitado aislada de la BD titular
+        db::OfflineDatabase guest_db;
+        assert(guest_db.init(":memory:"));
+        std::string guest_calif_html = R"(
+            <table><thead><tr>
+              <th>Semestre</th><th>ID</th><th>Materia</th><th>P1</th><th>P2</th>
+              <th>Trabajo F.</th><th>Final</th><th>R1</th><th>R2</th><th>R3</th><th>Periodo</th>
+            </tr></thead><tbody>
+              <tr><td>3</td><td>9001</td><td>Química Invitada</td><td>9.5</td><td>9.0</td><td></td><td>9</td><td></td><td></td><td></td><td>26-2</td></tr>
+            </tbody></table>
+        )";
+        assert(guest_db.ingest_calificaciones_html("999999999999", guest_calif_html));
+        assert(guest_db.get_calificaciones_json("999999999999", 0).find("Química Invitada") != std::string::npos);
+        assert(database.get_calificaciones_json("999999999999", 0).find("Química Invitada") == std::string::npos);
+        assert(database.get_calificaciones_json("000000000001", 0).find("Física") != std::string::npos);
+        guest_db.close();
+
         database.close();
         std::remove(tmp_db.c_str());
     }

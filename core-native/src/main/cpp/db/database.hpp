@@ -38,6 +38,14 @@ public:
 
     void update_foto_path(const std::string& matricula, const std::string& local_path);
 
+    // Personalización persistente aislada (no altera alumno_perfil ni se sobrescribe al sincronizar).
+    bool set_alumno_personalizacion(
+        const std::string& matricula,
+        const std::string& custom_nombre,
+        const std::string& custom_foto_path
+    );
+    void clear_alumno_personalizacion(const std::string& matricula);
+
     // Lecturas JSON compactas para la UI Kotlin.
     std::string get_dashboard_json(const std::string& matricula);
     std::string get_calificaciones_json(const std::string& matricula, int semestre_filter = 0);

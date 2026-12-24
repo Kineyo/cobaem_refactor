@@ -14,29 +14,35 @@ import java.util.concurrent.TimeUnit
  * Transporte TLS delgado para SIADES.
  * No parsea HTML ni almacena modelos: entrega el HTML crudo al backend C++17.
  */
-class SiadesHttpClient(private val sessionStore: SecureSessionStore) {
+class SiadesHttpClient(
+    private val sessionStore: SecureSessionStore?,
+    private val persistCookies: Boolean = true
+) {
+
+    private val cookieMemory = ConcurrentHashMap<String, List<Cookie>>()
 
     private val cookieJar = object : CookieJar {
-        private val memory = ConcurrentHashMap<String, List<Cookie>>()
-
         override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-            val existing = (memory[url.host] ?: restore(url.host)).toMutableList()
+            val existing = (cookieMemory[url.host] ?: restore(url.host)).toMutableList()
             for (incoming in cookies) {
                 existing.removeAll { it.name == incoming.name && it.domain == incoming.domain }
                 if (incoming.expiresAt > System.currentTimeMillis() || !incoming.persistent) {
                     existing.add(incoming)
                 }
             }
-            memory[url.host] = existing
-            val encoded = existing.joinToString("\n") { "${it.name}=${it.value};${it.domain};${it.path}" }
-            sessionStore.saveCookies(url.host, encoded)
+            cookieMemory[url.host] = existing
+            if (persistCookies && sessionStore != null) {
+                val encoded = existing.joinToString("\n") { "${it.name}=${it.value};${it.domain};${it.path}" }
+                sessionStore.saveCookies(url.host, encoded)
+            }
         }
 
         override fun loadForRequest(url: HttpUrl): List<Cookie> {
-            return memory[url.host] ?: restore(url.host).also { memory[url.host] = it }
+            return cookieMemory[url.host] ?: restore(url.host).also { cookieMemory[url.host] = it }
         }
 
         private fun restore(host: String): List<Cookie> {
+            if (!persistCookies || sessionStore == null) return emptyList()
             val raw = sessionStore.loadCookies(host) ?: return emptyList()
             return raw.lineSequence()
                 .mapNotNull { line ->
@@ -156,6 +162,10 @@ class SiadesHttpClient(private val sessionStore: SecureSessionStore) {
             }
             resp.body?.string().orEmpty()
         }
+    }
+
+    fun clearMemoryCookies() {
+        cookieMemory.clear()
     }
 
     fun logoutBestEffort() {
