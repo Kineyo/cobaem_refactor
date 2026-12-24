@@ -1,12 +1,10 @@
 package com.cobaem.app.feature.academic
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Assessment
@@ -14,8 +12,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -87,132 +85,111 @@ fun CalificacionesScreen(onBack: () -> Unit) {
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            // Pestaña desplegable de semestre (por defecto el más alto: 6 o 5)
-            if (semestresDesc.isNotEmpty()) {
+            // Un solo bloque beige de borde a borde: selector desplegable + resumen
+            if (semestresDesc.isNotEmpty() || payload.items.isNotEmpty()) {
                 item {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { menuExpanded = true },
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            shadowElevation = 3.dp
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = selectorLabel,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Icon(
-                                    imageVector = Icons.Rounded.ArrowDropDown,
-                                    contentDescription = "Cambiar semestre",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            modifier = Modifier
-                                .fillMaxWidth(0.92f)
-                                .background(MaterialTheme.colorScheme.surface)
-                        ) {
-                            semestresDesc.forEach { sem ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = "Semestre $sem",
-                                            fontWeight = if (selectedSem == sem) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (selectedSem == sem) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                        )
-                                    },
-                                    onClick = {
-                                        selectedSem = sem
-                                        menuExpanded = false
-                                    }
-                                )
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = "Todos los semestres",
-                                        fontWeight = if (selectedSem == 0) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (selectedSem == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                    )
-                                },
-                                onClick = {
-                                    selectedSem = 0
-                                    menuExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Recuadro resumen heredado de la app anterior
-            if (payload.items.isNotEmpty()) {
-                item {
-                    val headerText = if (selectedSem == 0) "Promedio General" else "Promedio Semestre $selectedSem"
-                    val avgText = if (payload.summary.conCalificacion > 0) {
-                        String.format(Locale.US, "%.1f", payload.summary.promedioGeneral)
-                    } else {
-                        "-"
-                    }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        shadowElevation = 3.dp
+                        shape = RectangleShape,
+                        color = MaterialTheme.colorScheme.surface
                     ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = headerText,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly
-                            ) {
-                                GradeText(
-                                    label = "Parcial 1",
-                                    grade = fmtScore(p1Avg),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                GradeText(
-                                    label = "Parcial 2",
-                                    grade = fmtScore(p2Avg),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                GradeText(
-                                    label = "Promedio",
-                                    grade = avgText,
-                                    modifier = Modifier.weight(1f),
-                                    highlight = true
-                                )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            if (semestresDesc.isNotEmpty()) {
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { menuExpanded = true }
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = selectorLabel,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.ArrowDropDown,
+                                            contentDescription = "Cambiar semestre",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+
+                                    DropdownMenu(
+                                        expanded = menuExpanded,
+                                        onDismissRequest = { menuExpanded = false },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(MaterialTheme.colorScheme.surface)
+                                    ) {
+                                        semestresDesc.forEach { sem ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = "Semestre $sem",
+                                                        fontWeight = if (selectedSem == sem) FontWeight.Bold else FontWeight.Normal,
+                                                        color = if (selectedSem == sem) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                },
+                                                onClick = {
+                                                    selectedSem = sem
+                                                    menuExpanded = false
+                                                }
+                                            )
+                                        }
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = "Todos los semestres",
+                                                    fontWeight = if (selectedSem == 0) FontWeight.Bold else FontWeight.Normal,
+                                                    color = if (selectedSem == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                                )
+                                            },
+                                            onClick = {
+                                                selectedSem = 0
+                                                menuExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (payload.items.isNotEmpty()) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
+                                val avgText = if (payload.summary.conCalificacion > 0) {
+                                    String.format(Locale.US, "%.1f", payload.summary.promedioGeneral)
+                                } else {
+                                    "-"
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly
+                                ) {
+                                    GradeText(
+                                        label = "Parcial 1",
+                                        grade = fmtScore(p1Avg),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    GradeText(
+                                        label = "Parcial 2",
+                                        grade = fmtScore(p2Avg),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    GradeText(
+                                        label = "Promedio",
+                                        grade = avgText,
+                                        modifier = Modifier.weight(1f),
+                                        highlight = true
+                                    )
+                                }
                             }
                         }
                     }
@@ -229,7 +206,7 @@ fun CalificacionesScreen(onBack: () -> Unit) {
                 }
             } else {
                 items(payload.items, key = { "${it.semestre}-${it.materiaId}-${it.periodo}" }) { item ->
-                    CalificacionCard(item)
+                    CalificacionRow(item)
                 }
             }
         }
@@ -237,7 +214,7 @@ fun CalificacionesScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun CalificacionCard(item: CalificacionDto) {
+private fun CalificacionRow(item: CalificacionDto) {
     val hasTf = item.trabajoFinal != null && item.trabajoFinal!! > 0.0
     val finalText = when {
         item.finalOficial.isNotBlank() -> item.finalOficial
@@ -248,14 +225,12 @@ private fun CalificacionCard(item: CalificacionDto) {
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = 2.dp
+        shape = RectangleShape,
+        color = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = item.materia,
@@ -264,7 +239,7 @@ private fun CalificacionCard(item: CalificacionDto) {
                 color = MaterialTheme.colorScheme.onSurface
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -296,17 +271,17 @@ private fun CalificacionCard(item: CalificacionDto) {
             }
 
             if (item.enRecuperacion) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    if (item.r1.isNotBlank()) GradeText("R1", item.r1)
-                    if (item.r2.isNotBlank()) GradeText("R2", item.r2)
-                    if (item.r3.isNotBlank()) GradeText("R3", item.r3)
-                }
+                val recText = listOfNotNull(
+                    item.r1.takeIf { it.isNotBlank() }?.let { "R1: $it" },
+                    item.r2.takeIf { it.isNotBlank() }?.let { "R2: $it" },
+                    item.r3.takeIf { it.isNotBlank() }?.let { "R3: $it" }
+                ).joinToString("   ")
+                Text(
+                    text = recText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }

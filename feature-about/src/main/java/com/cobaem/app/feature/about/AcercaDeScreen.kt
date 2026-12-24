@@ -40,61 +40,64 @@ fun AcercaDeScreen(onBack: () -> Unit) {
         ) {
             InstitutionalHeader(showBanner = false)
 
-            InfoCard(
-                icon = Icons.Rounded.Gavel,
-                title = "Aviso Legal",
-                body = "Esta aplicación es una herramienta estudiantil independiente para consultar de forma ágil y offline información académica publicada en el portal oficial SIADES del Colegio de Bachilleres del Estado de México."
-            )
-
-            InfoCard(
-                icon = Icons.Rounded.Memory,
-                title = "Arquitectura",
-                body = "Frontend delgado en Kotlin + Jetpack Compose.\nBackend nativo: ${NativeBridge.coreInfo()}.\nSincronización diaria de bajo consumo mediante WorkManager."
-            )
-
-            InfoCard(
-                icon = Icons.Rounded.Security,
-                title = "Privacidad y Seguridad",
-                body = "Las credenciales y cookies de sesión se almacenan cifradas localmente con Android Keystore. Los datos académicos se guardan en una base SQLite3 privada del dispositivo."
-            )
-
-            InfoCard(
-                icon = Icons.Rounded.Description,
-                title = "Licencia",
-                body = "Distribuido bajo licencia MIT. © 2026 COBAEM Refactor."
-            )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    InfoRow(
+                        icon = Icons.Rounded.Gavel,
+                        title = "Aviso Legal",
+                        body = "Esta aplicación es una herramienta estudiantil independiente para consultar de forma ágil y offline información académica publicada en el portal oficial SIADES del Colegio de Bachilleres del Estado de México."
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+                    InfoRow(
+                        icon = Icons.Rounded.Memory,
+                        title = "Arquitectura",
+                        body = "Frontend delgado en Kotlin + Jetpack Compose.\nBackend nativo: ${NativeBridge.coreInfo()}.\nSincronización diaria de bajo consumo mediante WorkManager."
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+                    InfoRow(
+                        icon = Icons.Rounded.Security,
+                        title = "Privacidad y Seguridad",
+                        body = "Las credenciales y cookies de sesión se almacenan cifradas localmente con Android Keystore. Los datos académicos se guardan en una base SQLite3 privada del dispositivo."
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+                    InfoRow(
+                        icon = Icons.Rounded.Description,
+                        title = "Licencia",
+                        body = "Distribuido bajo licencia MIT. © 2026 COBAEM Refactor."
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun InfoCard(icon: ImageVector, title: String, body: String) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+private fun InfoRow(icon: ImageVector, title: String, body: String) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Text(title, style = MaterialTheme.typography.titleMedium)
-            }
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
             )
+            Text(title, style = MaterialTheme.typography.titleMedium)
         }
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
