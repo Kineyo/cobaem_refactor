@@ -1,7 +1,10 @@
 package com.cobaem.app.feature.games.dilemas
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -9,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.cobaem.app.core.designsystem.CobaemTopBar
 import com.cobaem.app.core.native.NativeBridge
 import kotlinx.coroutines.delay
 import org.json.JSONArray
@@ -25,7 +29,6 @@ private data class Dilema(
     val bd: Int
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DilemasScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -50,23 +53,32 @@ fun DilemasScreen(onBack: () -> Unit) {
     var bienestar by remember { mutableIntStateOf(50) }
     var timerEnabled by remember { mutableStateOf(false) }
     var secondsLeft by remember { mutableIntStateOf(10) }
+    var recorded by remember { mutableStateOf(false) }
 
     val finished = index >= dilemas.size
 
     fun choose(right: Boolean) {
         if (finished) return
         val d = dilemas[index]
-        if (right) {
-            empatia = (empatia + d.ed).coerceIn(0, 100)
-            justicia = (justicia + d.jd).coerceIn(0, 100)
-            bienestar = (bienestar + d.bd).coerceIn(0, 100)
+        val next = if (right) {
+            NativeBridge.applyDilemaChoice(empatia, justicia, bienestar, d.ed, d.jd, d.bd)
         } else {
-            empatia = (empatia + d.ei).coerceIn(0, 100)
-            justicia = (justicia + d.ji).coerceIn(0, 100)
-            bienestar = (bienestar + d.bi).coerceIn(0, 100)
+            NativeBridge.applyDilemaChoice(empatia, justicia, bienestar, d.ei, d.ji, d.bi)
         }
+        empatia = next[0]
+        justicia = next[1]
+        bienestar = next[2]
         index++
         secondsLeft = 10
+    }
+
+    LaunchedEffect(finished) {
+        if (finished && !recorded) {
+            recorded = true
+            val plays = NativeBridge.getHighScore("dilemas") + 1
+            val style = NativeBridge.evaluateDilemaStyle(empatia, justicia, bienestar)
+            NativeBridge.submitScore("dilemas", plays, "{\"lastStyle\":\"$style\"}")
+        }
     }
 
     LaunchedEffect(index, timerEnabled, finished) {
@@ -82,13 +94,25 @@ fun DilemasScreen(onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Dilemas en 10s") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Atrás") } },
+            CobaemTopBar(
+                title = "Dilemas en 10s",
+                subtitle = "Valores y toma de decisiones",
+                onBack = onBack,
                 actions = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("10s", style = MaterialTheme.typography.labelMedium)
-                        Switch(checked = timerEnabled, onCheckedChange = { timerEnabled = it })
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        Text(
+                            "10s",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Switch(
+                            checked = timerEnabled,
+                            onCheckedChange = { timerEnabled = it }
+                        )
                     }
                 }
             )
@@ -97,41 +121,72 @@ fun DilemasScreen(onBack: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
                 .padding(padding)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            StatBar("Empatía", empatia)
-            StatBar("Justicia", justicia)
-            StatBar("Bienestar", bienestar)
-
-            if (timerEnabled && !finished) {
-                Text("Tiempo: ${secondsLeft}s", style = MaterialTheme.typography.labelLarge)
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StatBar("Empatía", empatia)
+                    StatBar("Justicia", justicia)
+                    StatBar("Bienestar", bienestar)
+                }
             }
 
-            Spacer(Modifier.height(8.dp))
+            if (timerEnabled && !finished) {
+                Text(
+                    text = "Tiempo restante: ${secondsLeft}s",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            Spacer(Modifier.height(4.dp))
 
             if (finished) {
                 val style = NativeBridge.evaluateDilemaStyle(empatia, justicia, bienestar)
-                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                val desc = NativeBridge.evaluateDilemaDescription(style)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
                     Column(
                         modifier = Modifier.padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text("Tu estilo de decisión fue:", style = MaterialTheme.typography.titleMedium)
-                        Text(style, style = MaterialTheme.typography.headlineMedium)
+                        Text(
+                            text = style,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        if (desc.isNotBlank()) {
+                            Text(desc, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Spacer(Modifier.height(6.dp))
                         Button(onClick = {
                             index = 0
                             empatia = 50
                             justicia = 50
                             bienestar = 50
+                            recorded = false
                         }) { Text("Jugar otra vez") }
                     }
                 }
             } else {
                 val d = dilemas[index]
-                ElevatedCard(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .pointerInput(index) {
@@ -144,13 +199,21 @@ fun DilemasScreen(onBack: () -> Unit) {
                                 },
                                 onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount }
                             )
-                        }
+                        },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shadowElevation = 2.dp
                 ) {
                     Column(
-                        modifier = Modifier.padding(24.dp),
+                        modifier = Modifier.padding(22.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Text("${index + 1}/${dilemas.size}", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            text = "Dilema ${index + 1} de ${dilemas.size} · Desliza o elige",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                         Text(d.texto, style = MaterialTheme.typography.titleLarge)
                         Row(
                             modifier = Modifier.fillMaxWidth(),

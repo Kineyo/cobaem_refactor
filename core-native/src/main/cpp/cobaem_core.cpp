@@ -1,32 +1,28 @@
 #include <jni.h>
+#include <mutex>
 #include <string>
-#include <algorithm>
-#include <cstdlib>
-#include <cmath>
-#include <random>
+
+#include "db/database.hpp"
+#include "games/game_engines.hpp"
+#include "parsers/siades_parser.hpp"
 
 namespace {
 
-std::string eval_archetype_internal(int empatia, int justicia, int bienestar) {
-    int max_val = std::max({empatia, justicia, bienestar});
-    int min_val = std::min({empatia, justicia, bienestar});
-    if (max_val - min_val <= 10) {
-        return "Equilibrado";
-    }
-    if (empatia >= justicia && empatia >= bienestar) {
-        return (justicia >= bienestar) ? "Mediador" : "Protector";
-    }
-    if (justicia >= empatia && justicia >= bienestar) {
-        return "Justiciero";
-    }
-    return "Pragmático";
+cobaem::db::OfflineDatabase g_db;
+cobaem::games::HormigaEngine g_hormiga;
+std::mutex g_hormiga_mutex;
+
+std::string from_jstring(JNIEnv* env, jstring s) {
+    if (!s) return "";
+    const char* chars = env->GetStringUTFChars(s, nullptr);
+    if (!chars) return "";
+    std::string out(chars);
+    env->ReleaseStringUTFChars(s, chars);
+    return out;
 }
 
-uint32_t next_seed(uint32_t state) {
-    state ^= state << 13;
-    state ^= state >> 17;
-    state ^= state << 5;
-    return state;
+jstring to_jstring(JNIEnv* env, const std::string& s) {
+    return env->NewStringUTF(s.c_str());
 }
 
 } // namespace
@@ -34,48 +30,242 @@ uint32_t next_seed(uint32_t state) {
 extern "C" {
 
 JNIEXPORT jstring JNICALL
-Java_com_cobaem_app_core_native_NativeBridge_nativeCoreInfo(
-    JNIEnv* env,
-    jobject /* thiz */
+Java_com_cobaem_app_core_native_NativeBridge_nativeCoreInfo(JNIEnv* env, jobject) {
+    return to_jstring(env, "C++17 NDK Backend + SQLite3 embebido + Motores de 3 juegos (API 21+)");
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeInitDatabase(JNIEnv* env, jobject, jstring dbPath) {
+    return g_db.init(from_jstring(env, dbPath)) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeShouldSync(
+    JNIEnv* env, jobject, jstring seccion, jlong maxAgeSeconds
 ) {
-    const char* info = "C++17 NDK Core + Lua 5.4 mini-tasks (API 21+, arm64-v8a / armeabi-v7a)";
-    return env->NewStringUTF(info);
+    return g_db.should_sync(from_jstring(env, seccion), static_cast<int64_t>(maxAgeSeconds))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeLastSyncEpoch(JNIEnv* env, jobject, jstring seccion) {
+    return static_cast<jlong>(g_db.last_sync_epoch(from_jstring(env, seccion)));
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeIngestDashboardHtml(
+    JNIEnv* env, jobject, jstring matriculaHint, jstring html
+) {
+    return g_db.ingest_dashboard_html(from_jstring(env, matriculaHint), from_jstring(env, html))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeIngestCalificacionesHtml(
+    JNIEnv* env, jobject, jstring matricula, jstring html
+) {
+    return g_db.ingest_calificaciones_html(from_jstring(env, matricula), from_jstring(env, html))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeIngestMateriasHtml(
+    JNIEnv* env, jobject, jstring matricula, jstring html
+) {
+    return g_db.ingest_materias_html(from_jstring(env, matricula), from_jstring(env, html))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeIngestPagosHtml(
+    JNIEnv* env, jobject, jstring matricula, jstring html
+) {
+    return g_db.ingest_pagos_html(from_jstring(env, matricula), from_jstring(env, html))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeIngestDocentesHtml(
+    JNIEnv* env, jobject, jstring matricula, jstring html
+) {
+    return g_db.ingest_docentes_html(from_jstring(env, matricula), from_jstring(env, html))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeIngestEvaluacionHtml(
+    JNIEnv* env, jobject, jstring matricula, jstring html
+) {
+    return g_db.ingest_evaluacion_html(from_jstring(env, matricula), from_jstring(env, html))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeIngestSolicitudHtml(
+    JNIEnv* env, jobject, jstring matricula, jstring tipo, jstring html
+) {
+    return g_db.ingest_solicitud_html(
+        from_jstring(env, matricula),
+        from_jstring(env, tipo),
+        from_jstring(env, html)
+    ) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeUpdateFotoPath(
+    JNIEnv* env, jobject, jstring matricula, jstring localPath
+) {
+    g_db.update_foto_path(from_jstring(env, matricula), from_jstring(env, localPath));
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeGetDashboardJson(JNIEnv* env, jobject, jstring matricula) {
+    return to_jstring(env, g_db.get_dashboard_json(from_jstring(env, matricula)));
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeGetCalificacionesJson(
+    JNIEnv* env, jobject, jstring matricula, jint semestreFilter
+) {
+    return to_jstring(env, g_db.get_calificaciones_json(from_jstring(env, matricula), static_cast<int>(semestreFilter)));
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeGetMateriasJson(JNIEnv* env, jobject, jstring matricula) {
+    return to_jstring(env, g_db.get_materias_json(from_jstring(env, matricula)));
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeGetPagosJson(JNIEnv* env, jobject, jstring matricula) {
+    return to_jstring(env, g_db.get_pagos_json(from_jstring(env, matricula)));
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeGetDocentesJson(JNIEnv* env, jobject, jstring matricula) {
+    return to_jstring(env, g_db.get_docentes_json(from_jstring(env, matricula)));
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeGetSeccionEstadoJson(
+    JNIEnv* env, jobject, jstring matricula, jstring seccion
+) {
+    return to_jstring(env, g_db.get_seccion_estado_json(from_jstring(env, matricula), from_jstring(env, seccion)));
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeGetSyncStatusJson(JNIEnv* env, jobject) {
+    return to_jstring(env, g_db.get_sync_status_json());
+}
+
+JNIEXPORT void JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeClearAcademicData(JNIEnv* env, jobject, jstring matricula) {
+    g_db.clear_academic_data(from_jstring(env, matricula));
+}
+
+// --- Juegos ---
+
+JNIEXPORT void JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeHormigaReset(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(g_hormiga_mutex);
+    g_hormiga.reset_and_start();
+}
+
+JNIEXPORT void JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeHormigaJumpPress(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(g_hormiga_mutex);
+    g_hormiga.jump_press();
+}
+
+JNIEXPORT void JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeHormigaJumpRelease(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(g_hormiga_mutex);
+    g_hormiga.jump_release();
+}
+
+JNIEXPORT jfloatArray JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeHormigaStep(JNIEnv* env, jobject, jfloat dtMs) {
+    std::array<float, 6> state;
+    bool ended_now = false;
+    int final_score = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_hormiga_mutex);
+        bool was_playing = g_hormiga.is_playing();
+        state = g_hormiga.step(static_cast<float>(dtMs));
+        if (was_playing && g_hormiga.is_game_over()) {
+            ended_now = true;
+            final_score = g_hormiga.score();
+        }
+    }
+    if (ended_now) {
+        g_db.submit_score("hormiga_run", final_score, "{}");
+    }
+    jfloatArray out = env->NewFloatArray(6);
+    env->SetFloatArrayRegion(out, 0, 6, state.data());
+    return out;
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeEvaluateDilemaStyle(
-    JNIEnv* env,
-    jobject /* thiz */,
-    jint empatia,
-    jint justicia,
-    jint bienestar
+    JNIEnv* env, jobject, jint empatia, jint justicia, jint bienestar
 ) {
-    std::string style = eval_archetype_internal(empatia, justicia, bienestar);
-    return env->NewStringUTF(style.c_str());
+    return to_jstring(env, cobaem::games::evaluate_dilema_style(empatia, justicia, bienestar));
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeEvaluateDilemaDescription(
+    JNIEnv* env, jobject, jstring archetype
+) {
+    return to_jstring(env, cobaem::games::evaluate_dilema_description(from_jstring(env, archetype)));
+}
+
+JNIEXPORT jintArray JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeApplyDilemaChoice(
+    JNIEnv* env, jobject, jint empatia, jint justicia, jint bienestar, jint de, jint dj, jint db
+) {
+    auto res = cobaem::games::apply_dilema_choice(empatia, justicia, bienestar, de, dj, db);
+    jintArray out = env->NewIntArray(3);
+    env->SetIntArrayRegion(out, 0, 3, res.data());
+    return out;
 }
 
 JNIEXPORT jintArray JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeGenerateMathPair(
-    JNIEnv* env,
-    jobject /* thiz */,
-    jint seed,
-    jint difficulty
+    JNIEnv* env, jobject, jint seed, jint difficulty
 ) {
-    uint32_t s = next_seed(static_cast<uint32_t>(seed == 0 ? 1337 : seed));
-    int limit = std::max(5, std::min(50, 10 + difficulty * 3));
-    int a = static_cast<int>(s % limit) + 1;
-    s = next_seed(s);
-    int b = static_cast<int>(s % limit) + 1;
-    s = next_seed(s);
-    int op = static_cast<int>(s % 2); // 0 = suma, 1 = resta
-    if (op == 1 && b > a) {
-        std::swap(a, b);
-    }
-    int correct = (op == 0) ? (a + b) : (a - b);
-    jint result[4] = { a, b, op, correct };
+    auto res = cobaem::games::generate_math_pair(static_cast<uint32_t>(seed), static_cast<int>(difficulty));
     jintArray out = env->NewIntArray(4);
-    env->SetIntArrayRegion(out, 0, 4, result);
+    env->SetIntArrayRegion(out, 0, 4, res.data());
     return out;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeReflejoGenerateChallenge(
+    JNIEnv* env, jobject, jint seed, jint difficulty
+) {
+    return to_jstring(env, cobaem::games::generate_reflejo_challenge_json(
+        static_cast<uint32_t>(seed), static_cast<int>(difficulty)
+    ));
+}
+
+JNIEXPORT jint JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeGetHighScore(JNIEnv* env, jobject, jstring gameId) {
+    return static_cast<jint>(g_db.get_high_score(from_jstring(env, gameId)));
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeSubmitScore(
+    JNIEnv* env, jobject, jstring gameId, jint score, jstring extraJson
+) {
+    return g_db.submit_score(
+        from_jstring(env, gameId),
+        static_cast<int>(score),
+        from_jstring(env, extraJson)
+    ) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_cobaem_app_core_native_NativeBridge_nativeGetGameStatsJson(JNIEnv* env, jobject, jstring gameId) {
+    return to_jstring(env, g_db.get_game_stats_json(from_jstring(env, gameId)));
 }
 
 } // extern "C"

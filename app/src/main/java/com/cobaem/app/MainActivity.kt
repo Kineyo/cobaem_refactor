@@ -8,9 +8,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.cobaem.app.core.designsystem.CobaemTheme
 import com.cobaem.app.feature.about.AcercaDeScreen
-import com.cobaem.app.feature.academic.AcademicSectionScreen
+import com.cobaem.app.feature.academic.*
 import com.cobaem.app.feature.games.GamesHubScreen
 import com.cobaem.app.feature.games.dilemas.DilemasScreen
+import com.cobaem.app.feature.games.hormiga.HormigaRunScreen
 import com.cobaem.app.feature.games.reflejo.ReflejoScreen
 import com.cobaem.app.feature.home.HomeScreen
 
@@ -24,24 +25,78 @@ class MainActivity : ComponentActivity() {
                     composable("home") {
                         HomeScreen(onNavigate = { route -> nav.navigate(route) })
                     }
+                    composable("auto_login") {
+                        AutoLoginScreen(
+                            onGoDashboard = {
+                                nav.navigate("estudiante_dashboard") {
+                                    popUpTo("auto_login") { inclusive = true }
+                                }
+                            },
+                            onGoLogin = {
+                                nav.navigate("login_estudiante") {
+                                    popUpTo("auto_login") { inclusive = true }
+                                }
+                            }
+                        )
+                    }
+                    composable("login_estudiante") {
+                        LoginEstudianteScreen(
+                            onLoginSuccess = {
+                                nav.navigate("estudiante_dashboard") {
+                                    popUpTo("login_estudiante") { inclusive = true }
+                                }
+                            },
+                            onBack = { nav.popBackStack() }
+                        )
+                    }
+                    composable("estudiante_dashboard") {
+                        EstudianteDashboardScreen(
+                            onNavigate = { route -> nav.navigate(route) },
+                            onLoggedOut = {
+                                nav.navigate("home") {
+                                    popUpTo("home") { inclusive = true }
+                                }
+                            },
+                            onBack = { nav.popBackStack() }
+                        )
+                    }
                     composable("academic/calificaciones") {
-                        AcademicSectionScreen("Calificaciones", onBack = { nav.popBackStack() })
+                        CalificacionesScreen(onBack = { nav.popBackStack() })
                     }
                     composable("academic/materias") {
-                        AcademicSectionScreen("Materias", onBack = { nav.popBackStack() })
-                    }
-                    composable("academic/calendario") {
-                        AcademicSectionScreen("Calendario", onBack = { nav.popBackStack() })
+                        MateriasScreen(onBack = { nav.popBackStack() })
                     }
                     composable("academic/pagos") {
-                        AcademicSectionScreen("Pagos", onBack = { nav.popBackStack() })
+                        PagosScreen(onBack = { nav.popBackStack() })
+                    }
+                    composable("academic/docentes") {
+                        DocentesScreen(onBack = { nav.popBackStack() })
+                    }
+                    composable("academic/evaluacion") {
+                        EvaluacionDocenteScreen(onBack = { nav.popBackStack() })
+                    }
+                    composable("academic/solicitud/constancia") {
+                        SolicitudesScreen(tipo = "constancia", onBack = { nav.popBackStack() })
+                    }
+                    composable("academic/solicitud/credencial") {
+                        SolicitudesScreen(tipo = "credencial", onBack = { nav.popBackStack() })
+                    }
+                    composable("calendario") {
+                        CalendarioScreen(onBack = { nav.popBackStack() })
+                    }
+                    composable("docente_dashboard") {
+                        DocenteDashboardScreen(onBack = { nav.popBackStack() })
                     }
                     composable("games") {
                         GamesHubScreen(
+                            onOpenHormiga = { nav.navigate("games/hormiga") },
                             onOpenDilemas = { nav.navigate("games/dilemas") },
                             onOpenReflejo = { nav.navigate("games/reflejo") },
                             onBack = { nav.popBackStack() }
                         )
+                    }
+                    composable("games/hormiga") {
+                        HormigaRunScreen(onBack = { nav.popBackStack() })
                     }
                     composable("games/dilemas") {
                         DilemasScreen(onBack = { nav.popBackStack() })

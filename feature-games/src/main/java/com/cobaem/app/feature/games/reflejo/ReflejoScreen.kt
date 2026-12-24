@@ -1,5 +1,6 @@
 package com.cobaem.app.feature.games.reflejo
 
+import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -8,26 +9,39 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.cobaem.app.core.native.NativeBridge
 import kotlinx.coroutines.delay
+import org.json.JSONObject
 import kotlin.random.Random
 
 private data class RoundChallenge(
+    val tipo: String,
     val prompt: String,
+    val hint: String,
+    val inkColor: Color,
     val options: List<String>,
     val correct: String
 )
 
 private fun newChallenge(seed: Int, difficulty: Int): RoundChallenge {
-    val pair = NativeBridge.generateMathPair(seed, difficulty)
-    val a = pair[0]
-    val b = pair[1]
-    val op = if (pair[2] == 0) "+" else "-"
-    val correct = pair[3]
-    val wrong = correct + if (seed % 2 == 0) 2 else -1
-    val options = listOf(correct.toString(), wrong.toString()).shuffled(Random(seed))
-    return RoundChallenge("$a $op $b = ?", options, correct.toString())
+    val raw = NativeBridge.reflejoGenerateChallengeJson(seed, difficulty)
+    return runCatching {
+        val o = JSONObject(raw)
+        val hex = o.optString("inkColor", "#FFFFFF")
+        val ink = runCatching { Color(AndroidColor.parseColor(hex)) }.getOrDefault(Color.White)
+        RoundChallenge(
+            tipo = o.optString("tipo", "math"),
+            prompt = o.optString("prompt", "1 + 1 = ?"),
+            hint = o.optString("hint", ""),
+            inkColor = ink,
+            options = listOf(o.optString("opt1", "2"), o.optString("opt2", "3")),
+            correct = o.optString("correct", "2")
+        )
+    }.getOrElse {
+        RoundChallenge("math", "2 + 2 = ?", "", Color.White, listOf("4", "5"), "4")
+    }
 }
 
 @Composable
@@ -37,12 +51,21 @@ fun ReflejoScreen(onBack: () -> Unit) {
     var p2Score by remember { mutableIntStateOf(0) }
     var p1Locked by remember { mutableStateOf(false) }
     var p2Locked by remember { mutableStateOf(false) }
+    var matchRecorded by remember { mutableStateOf(false) }
 
     val challenge = remember(seed) { newChallenge(seed, maxOf(p1Score, p2Score)) }
     val winner = when {
         p1Score >= 10 -> "Jugador 1"
         p2Score >= 10 -> "Jugador 2"
         else -> null
+    }
+
+    LaunchedEffect(winner) {
+        if (winner != null && !matchRecorded) {
+            matchRecorded = true
+            val plays = NativeBridge.getHighScore("reflejo_2p") + 1
+            NativeBridge.submitScore("reflejo_2p", plays, "{\"lastWinner\":\"$winner\"}")
+        }
     }
 
     LaunchedEffect(p1Locked) {
@@ -65,6 +88,15 @@ fun ReflejoScreen(onBack: () -> Unit) {
         }
     }
 
+    fun reset() {
+        p1Score = 0
+        p2Score = 0
+        p1Locked = false
+        p2Locked = false
+        matchRecorded = false
+        seed = Random.nextInt(1, 100000)
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         PlayerHalf(
             label = "Jugador 2",
@@ -72,23 +104,23 @@ fun ReflejoScreen(onBack: () -> Unit) {
             locked = p2Locked,
             winner = winner,
             challenge = challenge,
-            bgColor = Color(0xFF1F3B4D),
+            bgColor = Color(0xFF1E293B), // Pizarra escolar
             rotated = true,
             onAnswer = { answer(2, it) },
-            onReset = { p1Score = 0; p2Score = 0; seed = Random.nextInt(1, 100000) },
+            onReset = ::reset,
             modifier = Modifier.weight(1f)
         )
-        HorizontalDivider(thickness = 2.dp, color = Color.White)
+        HorizontalDivider(thickness = 3.dp, color = Color.White)
         PlayerHalf(
             label = "Jugador 1",
             score = p1Score,
             locked = p1Locked,
             winner = winner,
             challenge = challenge,
-            bgColor = Color(0xFF6B1D2F),
+            bgColor = Color(0xFF9B1C1C), // Rojo institucional
             rotated = false,
             onAnswer = { answer(1, it) },
-            onReset = { p1Score = 0; p2Score = 0; seed = Random.nextInt(1, 100000) },
+            onReset = ::reset,
             onBack = onBack,
             modifier = Modifier.weight(1f)
         )
@@ -109,35 +141,86 @@ private fun PlayerHalf(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null
 ) {
+    val modeLabel = when (challenge.tipo) {
+        "mayor" -> "COMPARACIÓN"
+        "stroop" -> "STROOP"
+        else -> "CÁLCULO"
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(if (locked) Color.DarkGray else bgColor)
+            .background(if (locked) Color(0xFF44403C) else bgColor)
             .graphicsLayer { rotationZ = if (rotated) 180f else 0f }
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("$label: $score / 10", color = Color.White, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = "$label · $score / 10",
+                color = Color.White.copy(alpha = 0.9f),
+                style = MaterialTheme.typography.titleMedium
+            )
             if (winner != null) {
-                Text("Ganó: $winner", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    text = "Ganó: $winner",
+                    color = Color.White,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(onClick = onReset) { Text("Reiniciar") }
-                    if (onBack != null) OutlinedButton(onClick = onBack) { Text("Salir") }
+                    Button(
+                        onClick = onReset,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = bgColor)
+                    ) { Text("Reiniciar") }
+                    if (onBack != null) {
+                        OutlinedButton(
+                            onClick = onBack,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                        ) { Text("Salir") }
+                    }
                 }
             } else {
                 Text(
-                    if (locked) "Bloqueado 1s" else challenge.prompt,
-                    color = Color.White,
-                    style = MaterialTheme.typography.headlineLarge
+                    text = modeLabel,
+                    color = Color.White.copy(alpha = 0.7f),
+                    style = MaterialTheme.typography.labelSmall
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                val promptBoxColor = if (challenge.tipo == "stroop") Color.White else Color.Transparent
+                Surface(
+                    color = promptBoxColor,
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Text(
+                        text = if (locked) "Bloqueado 1s" else challenge.prompt,
+                        color = if (locked) Color.White else challenge.inkColor,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
+                if (challenge.hint.isNotBlank() && !locked) {
+                    Text(
+                        text = challenge.hint,
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     challenge.options.forEach { opt ->
-                        Button(onClick = { onAnswer(opt) }, enabled = !locked) {
-                            Text(opt, style = MaterialTheme.typography.titleLarge)
+                        Button(
+                            onClick = { onAnswer(opt) },
+                            enabled = !locked,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = bgColor
+                            ),
+                            modifier = Modifier.widthIn(min = 110.dp)
+                        ) {
+                            Text(opt, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

@@ -22,3 +22,12 @@ captures/
 *.jks
 *.keystore
 key.properties
+
+# Referencias 
+
+*.html
+*.js
+*.css
+*.txt
+SIADES/*
+

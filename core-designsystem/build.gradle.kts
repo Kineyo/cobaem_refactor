@@ -23,5 +23,6 @@ dependencies {
     api("androidx.compose.ui:ui-graphics")
     api("androidx.compose.material3:material3")
     api("androidx.compose.foundation:foundation")
+    api("androidx.compose.material:material-icons-extended")
     implementation("androidx.core:core-ktx:1.15.0")
 }

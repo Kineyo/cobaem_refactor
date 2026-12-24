@@ -1,76 +1,100 @@
 package com.cobaem.app.feature.about
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.cobaem.app.core.designsystem.CobaemTopBar
+import com.cobaem.app.core.designsystem.InstitutionalHeader
 import com.cobaem.app.core.native.NativeBridge
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AcercaDeScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Acerca de") },
-                navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Atrás") }
-                }
+            CobaemTopBar(
+                title = "Acerca de",
+                subtitle = "COBAEM v2.0.0-modular",
+                onBack = onBack
             )
         }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            InstitutionalHeader(showBanner = false)
+
             InfoCard(
-                title = "¿Cómo funciona la app?",
-                body = "Aplicación modular diseñada para reducir latencia y consumo de memoria, " +
-                    "compatible desde Android 5.0 (API 21). El frontend usa navegación bajo demanda " +
-                    "y el núcleo nativo ejecuta cálculos ligeros y lógica de minijuegos."
+                icon = Icons.Rounded.Gavel,
+                title = "Aviso Legal",
+                body = "Esta aplicación es una herramienta estudiantil independiente para consultar de forma ágil y offline información académica publicada en el portal oficial SIADES del Colegio de Bachilleres del Estado de México."
             )
+
             InfoCard(
-                title = "Lenguajes y tecnologías",
-                body = "• Kotlin + Jetpack Compose (UI estética e íconos vectoriales XML)\n" +
-                    "• C++17 vía NDK/CMake (núcleo nativo: ${NativeBridge.coreInfo()})\n" +
-                    "• Lua 5.4 (mini-tareas y reglas configurables)"
+                icon = Icons.Rounded.Memory,
+                title = "Arquitectura",
+                body = "Frontend delgado en Kotlin + Jetpack Compose.\nBackend nativo: ${NativeBridge.coreInfo()}.\nSincronización diaria de bajo consumo mediante WorkManager."
             )
+
             InfoCard(
-                title = "Módulos del proyecto",
-                body = ":app · :core-designsystem · :core-data · :core-native · " +
-                    ":feature-home · :feature-academic · :feature-games · :feature-about"
+                icon = Icons.Rounded.Security,
+                title = "Privacidad y Seguridad",
+                body = "Las credenciales y cookies de sesión se almacenan cifradas localmente con Android Keystore. Los datos académicos se guardan en una base SQLite3 privada del dispositivo."
             )
+
             InfoCard(
-                title = "Código abierto — Licencia MIT",
-                body = "Esta aplicación es de código abierto bajo licencia MIT. " +
-                    "Cualquier persona puede estudiarla, modificarla y redistribuirla libremente " +
-                    "manteniendo el aviso de copyright correspondiente."
-            )
-            InfoCard(
-                title = "Propiedad intelectual de COBAEM",
-                body = "Todo lo relacionado con COBAEM —incluyendo logotipos, mascota, nombres e " +
-                    "identidad institucional— es propiedad exclusiva de SAESC / Dirección General de COBAEM."
+                icon = Icons.Rounded.Description,
+                title = "Licencia",
+                body = "Distribuido bajo licencia MIT. © 2026 COBAEM Refactor."
             )
         }
     }
 }
 
 @Composable
-private fun InfoCard(title: String, body: String) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+private fun InfoCard(icon: ImageVector, title: String, body: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+    ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(body, style = MaterialTheme.typography.bodyMedium)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text(title, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

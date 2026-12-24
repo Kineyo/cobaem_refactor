@@ -1,39 +1,59 @@
 # COBAEM Refactor (`v2.0.0-modular`)
 
-Aplicación Android modularizada en Kotlin + Jetpack Compose para control escolar, ver califificaciones y pagos sin internet y con un núcleo nativo en C++17 (JNI) y scripts Lua de respaldo/lógica para minijuegos educativos.
+Migración completa y modular de la app estudiantil **COBAEM** (`com.cobaem.app.refactor`, convive sin colisionar con `com.cobaem.app`) con **Kotlin / Jetpack Compose únicamente como frontend** y **C++17 + SQLite3 embebido como backend**.
 
 ## Radiografía del código
 
 | Módulo | Rol | Contenido clave |
 | --- | --- | --- |
-| `:app` | Punto de entrada y navegación | `MainActivity.kt` con `NavHost` (Compose Navigation) conectando todas las pantallas. |
-| `:core-designsystem` | Tema e iconografía | `CobaemTheme.kt` y drawables vectoriales (`ic_calificaciones`, `ic_materias`, `ic_calendario`, `ic_pagos`, `ic_juegos`, `ic_acerca`). |
-| `:core-data` | Datos y menú principal | `CobaemRepository.kt` con `DashboardEntry` y las rutas del dashboard. |
-| `:core-native` | Núcleo nativo C++17 + Lua | `NativeBridge.kt` (JNI con fallback en Kotlin para JVM), `cobaem_core.cpp`, `CMakeLists.txt` y scripts `dilemas_eval.lua` / `reflejo_gen.lua`. |
-| `:feature-home` | Pantalla de inicio | `HomeScreen.kt` con acceso a las secciones principales. |
-| `:feature-academic` | Secciones académicas | `AcademicSectionScreen.kt` (Calificaciones, Materias, Calendario y Pagos). |
-| `:feature-games` | Minijuegos | `GamesHubScreen.kt`, `DilemasScreen.kt` (`dilemas.json`) y `ReflejoScreen.kt` (2 jugadores en pantalla partida). |
-| `:feature-about` | Información y créditos | `AcercaDeScreen.kt` con arquitectura, licencia MIT y créditos. |
+| `:app` | Arranque y navegación | `CobaemApplication.kt` (init DB SQLite3 + `DailySyncScheduler`), `MainActivity.kt` (`NavHost` completo). |
+| `:core-designsystem` | Tema rojo escolar e íconos | `CobaemTheme.kt`, `CobaemComponents.kt`, Material Icons vectoriales y activos institucionales (`banner_cobaem.jpg`, `logo_cobaem.png`, `logo_edomex.png`). |
+| `:core-native` | Backend completo C++17 (NDK) | SQLite3 3.55.0 embebido, `domain/grade_calculator.*` (fórmula `(P1+P2)/2` + `Trabajo Final` aparte en `6.0–7.9`), `parsers/siades_parser.*` (HTML + hash FNV-1a), `db/database.*`, `games/game_engines.*` (física de Hormiga Run, Dilemas y Reflejo 2P) y `NativeBridge.kt`. |
+| `:core-data` | Transporte HTTPS delgado + sync diario | `SiadesEndpoints.kt`, `SecureSessionStore.kt` (Android Keystore), `SiadesHttpClient.kt` (OkHttp), `DailySyncWorker.kt` (WorkManager 24h con batería no baja) y `CobaemRepository.kt`. |
+| `:feature-home` | Pantalla principal | `HomeScreen.kt` con banner institucional y cuadrícula de acceso rápido. |
+| `:feature-academic` | Portal estudiantil y docente | Login, Dashboard (sin QR ni Prefectura), Calificaciones offline con desglose de TF, Materias, Pagos, Docentes, Evaluación Docente, Constancias, Credencial, Calendario PDF (`calendario.pdf`) y Panel Docente. |
+| `:feature-games` | 3 minijuegos funcionales | **Hormiga Run** (migrado del original con récords en SQLite), **Dilemas en 10 Segundos** y **Reflejo Matemático / Lógico (2P)** (math, comparación y Stroop). |
+| `:feature-about` | Información y créditos | `AcercaDeScreen.kt` con aviso legal, estado del backend nativo y licencia MIT. |
 
-## Stack técnico
+## Endpoints SIADES conectados
 
-- **Android Gradle Plugin:** 8.7.3 | **Kotlin:** 2.0.21 | **Compose Compiler:** 2.0.21
-- **SDK:** `minSdk = 21`, `targetSdk = 35`, `compileSdk = 35`
-- **JVM:** Java 17
-- **Nativo:** CMake 3.22.1 + NDK `26.1.10909125` (`arm64-v8a`, `armeabi-v7a`)
+- `POST /siades/login/validar` · `GET /siades/login/logout`
+- `GET /siades/dashboard`
+- `GET /siades/alumno/calificaciones`
+- `GET /siades/alumno/materias`
+- `GET /siades/alumno/pagos`
+- `GET /siades/alumno/docentes`
+- `GET /siades/docente/evaluacion`
+- `GET /siades/alumno/solicitud/constancia` · `POST /siades/alumno/solicitud/solicitud_cons`
+- `GET /siades/alumno/solicitud/credencial` · `POST /siades/alumno/solicitud/solicitud_cred`
+- `GET /fotos/alumnos/{matricula}.jpg`
 
-## Compilación local
+## Fórmula de calificaciones
+
+- `promedio_parcial = (P1 + P2) / 2`
+- `Trabajo Final` viene vacío por defecto (`NULL`).
+- Si el alumno no exentó (`6.0 ≤ promedio_parcial ≤ 7.9`), se marca elegible a Trabajo Final; al existir calificación de `Trabajo Final`, se muestra aparte y se suma (`final_calculado = promedio_parcial + trabajo_final`).
+
+## Compilación local y pruebas
 
 ```bash
+# Tests nativos C++17 (host)
+gcc -O1 -DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_LOAD_EXTENSION=1 -c core-native/src/main/cpp/third_party/sqlite3/sqlite3.c -o /tmp/sqlite3.o
+g++ -std=c++17 -O2 -Icore-native/src/main/cpp -Icore-native/src/main/cpp/third_party/sqlite3 \
+  core-native/src/test/cpp/test_core.cpp core-native/src/main/cpp/domain/grade_calculator.cpp \
+  core-native/src/main/cpp/parsers/siades_parser.cpp core-native/src/main/cpp/db/database.cpp \
+  core-native/src/main/cpp/games/game_engines.cpp /tmp/sqlite3.o -lpthread -ldl -o /tmp/test_core && /tmp/test_core
+
+# APK Android (Debug)
 gradle assembleDebug
 ```
 
-El APK se genera en: `app/build/outputs/apk/debug/app-debug.apk`.
+El APK se genera en `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## CI/CD
 
-- **CI (`.github/workflows/ci.yml`):** Compila el proyecto en cada `push` y `pull_request` hacia `main` y sube el APK debug como artefacto.
-- **Release (`.github/workflows/release.yml`):** Al crear un tag `v*` (ej. `git tag v2.0.0 && git push origin v2.0.0`), compila el APK y publica un GitHub Release con el binario adjunto.
+- **CI (`.github/workflows/ci.yml`):** Compila `assembleDebug` en cada `push`/`PR` a `main` y sube el APK como artefacto.
+- **Release (`.github/workflows/release.yml`):** Al crear un tag `v*`, compila y publica el GitHub Release con el APK adjunto.
 
 ## Licencia
 
