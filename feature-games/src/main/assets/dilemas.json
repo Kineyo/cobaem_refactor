@@ -1,0 +1,12 @@
+[
+  {"texto":"Un compañero olvidó su tarea y te pide copiar la tuya.","izq":"No la presto","der":"Le explico el tema","ei":-5,"ji":10,"bi":0,"ed":10,"jd":5,"bd":8},
+  {"texto":"Encuentras una credencial perdida en el patio.","izq":"Dejarla ahí","der":"Llevarla a prefectura","ei":-8,"ji":-5,"bi":-4,"ed":8,"jd":10,"bd":6},
+  {"texto":"Un amigo hace una broma pesada a alguien nuevo.","izq":"Reírse para encajar","der":"Pedir que paren","ei":-10,"ji":-8,"bi":-5,"ed":12,"jd":10,"bd":8},
+  {"texto":"Tu equipo no avanza en el proyecto final.","izq":"Hacerlo todo solo","der":"Repartir tareas claras","ei":-4,"ji":0,"bi":-6,"ed":8,"jd":10,"bd":10},
+  {"texto":"Ves basura en el salón antes de la última clase.","izq":"Ignorarla","der":"Recogerla y motivar","ei":-4,"ji":-4,"bi":-5,"ed":6,"jd":6,"bd":10},
+  {"texto":"Alguien tiene ansiedad antes de un examen.","izq":"Decirle que se calme","der":"Respirar juntos 1 min","ei":-2,"ji":0,"bi":0,"ed":12,"jd":2,"bd":10},
+  {"texto":"El profesor se equivocó al sumar tu calificación a favor.","izq":"Callar","der":"Avisarle con respeto","ei":-2,"ji":-10,"bi":4,"ed":4,"jd":14,"bd":4},
+  {"texto":"Un compañero nuevo come solo en el receso.","izq":"Quedarte con tu grupo","der":"Invitarlo a tu mesa","ei":-5,"ji":-2,"bi":2,"ed":12,"jd":6,"bd":10},
+  {"texto":"Tienes sueño pero mañana hay entrega importante.","izq":"Dormir y entregar tarde","der":"Avanzar 1 hora y descansar","ei":0,"ji":-4,"bi":8,"ed":2,"jd":8,"bd":10},
+  {"texto":"Circula un rumor falso sobre alguien del grupo.","izq":"Compartirlo en chat","der":"Aclarar que no consta","ei":-10,"ji":-10,"bi":-6,"ed":10,"jd":12,"bd":8}
+]

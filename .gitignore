@@ -1,0 +1,24 @@
+# Gradle
+.gradle/
+build/
+**/build/
+gradle-app.setting
+!gradle-wrapper.jar
+
+# Local configuration
+local.properties
+
+# Android Studio / IntelliJ
+*.iml
+.idea/
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+# APKs & Keystores (nunca subir claves de firma)
+*.apk
+*.aab
+*.jks
+*.keystore
+key.properties
