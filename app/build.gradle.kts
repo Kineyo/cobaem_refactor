@@ -12,12 +12,34 @@ android {
         applicationId = "com.cobaem.app.refactor"
         minSdk = 21
         targetSdk = 35
-        versionCode = 1
-        versionName = "2.0.0-modular"
+        versionCode = 2
+        versionName = "2.0.1"
     }
 
     buildFeatures {
         compose = true
+    }
+
+    signingConfigs {
+        val ksPath = System.getenv("KEYSTORE_PATH")
+        val ksAlias = System.getenv("KEYSTORE_ALIAS")
+        val ksPass = System.getenv("KEYSTORE_PASSWORD")
+        if (!ksPath.isNullOrBlank() && !ksAlias.isNullOrBlank() && !ksPass.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(ksPath)
+                storePassword = ksPass
+                keyAlias = ksAlias
+                keyPassword = ksPass
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfigs.findByName("release")?.let {
+                signingConfig = it
+            }
+        }
     }
 
     compileOptions {

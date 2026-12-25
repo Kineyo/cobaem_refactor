@@ -27,11 +27,43 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace
+      - name: Build APK (signed release if secrets are set, otherwise debug)
+        id: build
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_ALIAS" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "Building signed release APK..."
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$RUNNER_TEMP/release.keystore"
+            KEYSTORE_PATH="$RUNNER_TEMP/release.keystore" \
+            KEYSTORE_ALIAS="$KEYSTORE_ALIAS" \
+            KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" \
+            gradle assembleRelease --stacktrace
+            APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          else
+            echo "Release signing secrets not set; building debug APK..."
+            gradle assembleDebug --stacktrace
+            APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          fi
+
+          SHA_VALUE="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+          echo "${SHA_VALUE}  $(basename "$APK_PATH")" > "${APK_PATH}.sha256"
+          echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "sha_path=${APK_PATH}.sha256" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=$SHA_VALUE" >> "$GITHUB_OUTPUT"
+
+      - name: Cleanup temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: |
+            ${{ steps.build.outputs.apk_path }}
+            ${{ steps.build.outputs.sha_path }}
+          body: |
+            SHA-256: `${{ steps.build.outputs.apk_sha256 }}`
           generate_release_notes: true

@@ -12,12 +12,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.cobaem.app.core.data.SiadesEndpoints
+import com.cobaem.app.core.data.update.AppUpdater
 import com.cobaem.app.core.designsystem.*
 
 private data class HomeTile(
@@ -31,6 +33,9 @@ private data class HomeTile(
 @Composable
 fun HomeScreen(onNavigate: (String) -> Unit) {
     val context = LocalContext.current
+    val installedVersion = remember {
+        AppUpdater.getInstalledVersionName(context).ifBlank { "2.0.1" }
+    }
 
     fun openUrl(url: String) {
         runCatching {
@@ -148,7 +153,7 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
             }
 
             Text(
-                text = "Copyright © COBAEM 2026 · v2.0.0-modular",
+                text = "Copyright © COBAEM 2026 · v$installedVersion",
                 style = MaterialTheme.typography.labelSmall,
                 color = CobaemTextMuted,
                 textAlign = TextAlign.Center,

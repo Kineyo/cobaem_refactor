@@ -15,6 +15,7 @@ import com.cobaem.app.core.designsystem.CobaemCanvas
 import com.cobaem.app.core.designsystem.CobaemTheme
 import com.cobaem.app.core.designsystem.CobaemWineDark
 import com.cobaem.app.feature.about.AcercaDeScreen
+import com.cobaem.app.feature.about.AppUpdateAutoChecker
 import com.cobaem.app.feature.academic.*
 import com.cobaem.app.feature.games.GamesHubScreen
 import com.cobaem.app.feature.games.dilemas.DilemasScreen
@@ -37,6 +38,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             CobaemTheme {
+                AppUpdateAutoChecker()
                 val nav = rememberNavController()
                 NavHost(
                     navController = nav,
