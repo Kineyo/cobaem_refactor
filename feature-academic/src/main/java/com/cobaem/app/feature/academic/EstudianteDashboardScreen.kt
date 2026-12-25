@@ -79,14 +79,22 @@ fun EstudianteDashboardScreen(
     val scope = rememberCoroutineScope()
 
     val isGuest = remember { repo.isGuestSessionActive() }
+    val syncRev by repo.syncRevision.collectAsState()
+    val bgSyncing by repo.isBackgroundSyncing.collectAsState()
+    val bgStatus by repo.syncStatusMessage.collectAsState()
     var perfil by remember { mutableStateOf(repo.loadDashboard()) }
     var lastSync by remember { mutableLongStateOf(repo.lastGlobalSyncEpoch()) }
     var syncing by remember { mutableStateOf(false) }
     var syncNotice by remember { mutableStateOf<String?>(null) }
     var showEditDialog by remember { mutableStateOf(false) }
 
+    LaunchedEffect(syncRev) {
+        perfil = repo.loadDashboard()
+        lastSync = repo.lastGlobalSyncEpoch()
+    }
+
     LaunchedEffect(Unit) {
-        if (!isGuest && repo.hasSavedSession()) {
+        if (!isGuest && repo.hasSavedSession() && !repo.isBackgroundSyncing.value) {
             val res = repo.syncAll(force = false)
             if (res.isSuccess && (res.getOrNull() ?: 0) > 0) {
                 perfil = repo.loadDashboard()
@@ -171,7 +179,7 @@ fun EstudianteDashboardScreen(
                             }
                         }
                     ) {
-                        if (syncing) {
+                        if (syncing || bgSyncing) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
@@ -382,14 +390,22 @@ fun EstudianteDashboardScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = if (isGuest) Icons.Rounded.PersonOutline else Icons.Rounded.OfflinePin,
-                        contentDescription = null,
-                        tint = CobaemWine,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    if (bgSyncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = CobaemWine
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (isGuest) Icons.Rounded.PersonOutline else Icons.Rounded.OfflinePin,
+                            contentDescription = null,
+                            tint = CobaemWine,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                     Text(
-                        text = syncNotice ?: lastSyncLabel,
+                        text = bgStatus ?: syncNotice ?: lastSyncLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = CobaemTextSecondary
                     )

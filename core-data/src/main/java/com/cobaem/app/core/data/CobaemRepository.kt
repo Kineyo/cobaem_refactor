@@ -6,8 +6,17 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.util.Base64
+import android.util.Log
 import com.cobaem.app.core.native.NativeBridge
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,6 +39,20 @@ class CobaemRepository private constructor(private val appContext: Context) {
 
     @Volatile
     private var guestCredentials: SavedCredentials? = null
+
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var backgroundSyncJob: Job? = null
+
+    private val _syncRevision = MutableStateFlow(0)
+    val syncRevision: StateFlow<Int> = _syncRevision.asStateFlow()
+
+    private val _isBackgroundSyncing = MutableStateFlow(false)
+    val isBackgroundSyncing: StateFlow<Boolean> = _isBackgroundSyncing.asStateFlow()
+
+    private val _syncStatusMessage = MutableStateFlow<String?>(null)
+    val syncStatusMessage: StateFlow<String?> = _syncStatusMessage.asStateFlow()
 
     init {
         val dbPath = appContext.filesDir.absolutePath + "/cobaem_offline.db"
@@ -239,8 +262,69 @@ class CobaemRepository private constructor(private val appContext: Context) {
             NativeBridge.lastSyncEpoch("materias")
         )
 
+    private fun avatarFileFor(matricula: String, isGuest: Boolean): File =
+        if (isGuest) File(appContext.cacheDir, "guest_avatar.jpg")
+        else File(appContext.filesDir, "avatars/$matricula.jpg")
+
+    private fun extractAndSaveEmbeddedAvatar(
+        matricula: String,
+        dashboardHtml: String,
+        isGuest: Boolean
+    ): Boolean {
+        val extracted = SiadesPhotoExtractor.extractFromDashboardHtml(dashboardHtml)
+        if (extracted == null) {
+            Log.w(TAG, "No se encontró foto embebida en el HTML del dashboard.")
+            return false
+        }
+        return runCatching {
+            val bytes = Base64.decode(extracted.base64Data, Base64.DEFAULT)
+            if (!SiadesPhotoExtractor.isSupportedImageBytes(bytes)) {
+                Log.w(TAG, "Bytes de avatar embebido inválidos (${bytes.size} B, mime=${extracted.mimeType}).")
+                return false
+            }
+            val target = avatarFileFor(matricula, isGuest)
+            target.parentFile?.mkdirs()
+            target.writeBytes(bytes)
+            NativeBridge.updateFotoPath(matricula, target.absolutePath)
+            Log.i(TAG, "Avatar extraído del HTML del dashboard (${bytes.size} B, ${extracted.mimeType}) -> ${target.absolutePath}")
+            true
+        }.getOrElse { err ->
+            Log.w(TAG, "Error al decodificar/guardar avatar embebido: ${err.message}")
+            false
+        }
+    }
+
+    private fun bumpSyncRevision() {
+        _syncRevision.value = _syncRevision.value + 1
+    }
+
+    private fun startBackgroundSync(matricula: String, isGuest: Boolean, skipDashboard: Boolean) {
+        backgroundSyncJob?.cancel()
+        _isBackgroundSyncing.value = true
+        _syncStatusMessage.value = "Actualizando secciones..."
+        backgroundSyncJob = syncScope.launch {
+            try {
+                val res = syncAllInternal(
+                    matricula = matricula,
+                    force = true,
+                    reauthIfExpired = true,
+                    isGuest = isGuest,
+                    skipDashboard = skipDashboard,
+                    onProgress = { label -> _syncStatusMessage.value = "Sincronizando $label..." }
+                )
+                if (res.isFailure) {
+                    Log.w(TAG, "Sincronización en segundo plano falló: ${res.exceptionOrNull()?.message}")
+                }
+            } finally {
+                _isBackgroundSyncing.value = false
+                _syncStatusMessage.value = null
+            }
+        }
+    }
+
     suspend fun loginAndSync(matricula: String, dia: String, mes: String, anio: String): Result<String> =
         withContext(Dispatchers.IO) {
+            val tStart = System.nanoTime()
             exitGuestSessionInternal()
             val cleanMat = matricula.trim()
             ownerHttpClient.clearMemoryCookies()
@@ -248,13 +332,28 @@ class CobaemRepository private constructor(private val appContext: Context) {
                 return@withContext Result.failure(it)
             }
             sessionStore.saveCredentials(cleanMat, dia, mes, anio)
-            val syncRes = syncAllInternal(cleanMat, force = true, reauthIfExpired = false, isGuest = false)
-            if (syncRes.isSuccess) Result.success(cleanMat)
-            else Result.failure(syncRes.exceptionOrNull() ?: IllegalStateException("Error al sincronizar datos"))
+
+            // Fase 1 (bloqueante, rápida): dashboard + foto embebida para abrir el panel de inmediato.
+            val dashHtml = ownerHttpClient.fetchPage(SiadesEndpoints.DASHBOARD).getOrElse {
+                return@withContext Result.failure(it)
+            }
+            val tParse = System.nanoTime()
+            NativeBridge.ingestDashboardHtml(cleanMat, dashHtml)
+            extractAndSaveEmbeddedAvatar(cleanMat, dashHtml, isGuest = false)
+            Log.i(
+                TAG,
+                "Fase 1 login lista en ${(System.nanoTime() - tStart) / 1_000_000L}ms (parse=${(System.nanoTime() - tParse) / 1_000_000L}ms)"
+            )
+            bumpSyncRevision()
+
+            // Fase 2 (no bloqueante): resto de secciones en segundo plano.
+            startBackgroundSync(cleanMat, isGuest = false, skipDashboard = true)
+            Result.success(cleanMat)
         }
 
     suspend fun loginAsGuest(matricula: String, dia: String, mes: String, anio: String): Result<String> =
         withContext(Dispatchers.IO) {
+            val tStart = System.nanoTime()
             exitGuestSessionInternal()
             val cleanMat = matricula.trim()
             val cleanDia = dia.trim().padStart(2, '0')
@@ -272,15 +371,24 @@ class CobaemRepository private constructor(private val appContext: Context) {
                 )
             }
             guestCredentials = SavedCredentials(cleanMat, cleanDia, cleanMes, cleanAnio)
-            val syncRes = syncAllInternal(cleanMat, force = true, reauthIfExpired = false, isGuest = true)
-            if (syncRes.isSuccess) {
-                Result.success(cleanMat)
-            } else {
+
+            // Fase 1 (bloqueante, rápida): dashboard + foto embebida.
+            val dashHtml = guestHttpClient.fetchPage(SiadesEndpoints.DASHBOARD).getOrElse {
                 exitGuestSessionInternal()
-                Result.failure(
-                    syncRes.exceptionOrNull() ?: IllegalStateException("Error al consultar datos de invitado.")
-                )
+                return@withContext Result.failure(it)
             }
+            val tParse = System.nanoTime()
+            NativeBridge.ingestDashboardHtml(cleanMat, dashHtml)
+            extractAndSaveEmbeddedAvatar(cleanMat, dashHtml, isGuest = true)
+            Log.i(
+                TAG,
+                "Fase 1 invitado lista en ${(System.nanoTime() - tStart) / 1_000_000L}ms (parse=${(System.nanoTime() - tParse) / 1_000_000L}ms)"
+            )
+            bumpSyncRevision()
+
+            // Fase 2 (no bloqueante): resto de secciones en memoria.
+            startBackgroundSync(cleanMat, isGuest = true, skipDashboard = true)
+            Result.success(cleanMat)
         }
 
     suspend fun syncAll(force: Boolean): Result<Int> = withContext(Dispatchers.IO) {
@@ -289,18 +397,34 @@ class CobaemRepository private constructor(private val appContext: Context) {
         if (mat.isBlank()) {
             return@withContext Result.failure(IllegalStateException("Sin sesión iniciada"))
         }
-        syncAllInternal(mat, force = force, reauthIfExpired = true, isGuest = guest)
+        if (force) {
+            backgroundSyncJob?.cancel()
+            _isBackgroundSyncing.value = false
+            _syncStatusMessage.value = null
+        }
+        syncAllInternal(
+            matricula = mat,
+            force = force,
+            reauthIfExpired = true,
+            isGuest = guest,
+            skipDashboard = false,
+            onProgress = null
+        )
     }
 
     private fun syncAllInternal(
         matricula: String,
         force: Boolean,
         reauthIfExpired: Boolean,
-        isGuest: Boolean
+        isGuest: Boolean,
+        skipDashboard: Boolean = false,
+        onProgress: ((String) -> Unit)? = null
     ): Result<Int> {
+        val totalStart = System.nanoTime()
         val maxAge = 86_400L
         var updatedSections = 0
         var firstError: Throwable? = null
+        var embeddedPhotoSaved = false
         val client = if (isGuest) guestHttpClient else ownerHttpClient
 
         fun fetchWithAutoLogin(path: String): Result<String> {
@@ -317,63 +441,116 @@ class CobaemRepository private constructor(private val appContext: Context) {
             return res
         }
 
-        val tasks: List<Pair<String, () -> Boolean>> = listOf(
-            "dashboard" to {
-                fetchWithAutoLogin(SiadesEndpoints.DASHBOARD)
-                    .onFailure { if (firstError == null) firstError = it }
-                    .getOrNull()?.let { NativeBridge.ingestDashboardHtml(matricula, it) } ?: false
-            },
-            "calificaciones" to {
+        val tasks: List<Pair<String, () -> Boolean>> = buildList {
+            if (!skipDashboard) {
+                add("dashboard" to {
+                    fetchWithAutoLogin(SiadesEndpoints.DASHBOARD)
+                        .onFailure { if (firstError == null) firstError = it }
+                        .getOrNull()?.let { html ->
+                            val t0 = System.nanoTime()
+                            val ok = NativeBridge.ingestDashboardHtml(matricula, html)
+                            embeddedPhotoSaved = extractAndSaveEmbeddedAvatar(matricula, html, isGuest)
+                            Log.i(TAG, "Ingest dashboard ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
+                            ok || embeddedPhotoSaved
+                        } ?: false
+                })
+            }
+            add("calificaciones" to {
                 fetchWithAutoLogin(SiadesEndpoints.CALIFICACIONES)
                     .onFailure { if (firstError == null) firstError = it }
-                    .getOrNull()?.let { NativeBridge.ingestCalificacionesHtml(matricula, it) } ?: false
-            },
-            "materias" to {
+                    .getOrNull()?.let { html ->
+                        val t0 = System.nanoTime()
+                        val ok = NativeBridge.ingestCalificacionesHtml(matricula, html)
+                        Log.i(TAG, "Ingest calificaciones ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
+                        ok
+                    } ?: false
+            })
+            add("materias" to {
                 fetchWithAutoLogin(SiadesEndpoints.MATERIAS)
                     .onFailure { if (firstError == null) firstError = it }
-                    .getOrNull()?.let { NativeBridge.ingestMateriasHtml(matricula, it) } ?: false
-            },
-            "pagos" to {
+                    .getOrNull()?.let { html ->
+                        val t0 = System.nanoTime()
+                        val ok = NativeBridge.ingestMateriasHtml(matricula, html)
+                        Log.i(TAG, "Ingest materias ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
+                        ok
+                    } ?: false
+            })
+            add("pagos" to {
                 fetchWithAutoLogin(SiadesEndpoints.PAGOS)
                     .onFailure { if (firstError == null) firstError = it }
-                    .getOrNull()?.let { NativeBridge.ingestPagosHtml(matricula, it) } ?: false
-            },
-            "docentes" to {
+                    .getOrNull()?.let { html ->
+                        val t0 = System.nanoTime()
+                        val ok = NativeBridge.ingestPagosHtml(matricula, html)
+                        Log.i(TAG, "Ingest pagos ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
+                        ok
+                    } ?: false
+            })
+            add("docentes" to {
                 fetchWithAutoLogin(SiadesEndpoints.DOCENTES)
                     .onFailure { if (firstError == null) firstError = it }
-                    .getOrNull()?.let { NativeBridge.ingestDocentesHtml(matricula, it) } ?: false
-            },
-            "evaluacion_docente" to {
+                    .getOrNull()?.let { html ->
+                        val t0 = System.nanoTime()
+                        val ok = NativeBridge.ingestDocentesHtml(matricula, html)
+                        Log.i(TAG, "Ingest docentes ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
+                        ok
+                    } ?: false
+            })
+            add("evaluacion_docente" to {
                 fetchWithAutoLogin(SiadesEndpoints.EVALUACION_DOCENTE)
-                    .getOrNull()?.let { NativeBridge.ingestEvaluacionHtml(matricula, it) } ?: false
-            },
-            "solicitud_constancia" to {
+                    .getOrNull()?.let { html ->
+                        val t0 = System.nanoTime()
+                        val ok = NativeBridge.ingestEvaluacionHtml(matricula, html)
+                        Log.i(TAG, "Ingest evaluacion_docente ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
+                        ok
+                    } ?: false
+            })
+            add("solicitud_constancia" to {
                 fetchWithAutoLogin(SiadesEndpoints.SOLICITUD_CONSTANCIA)
-                    .getOrNull()?.let { NativeBridge.ingestSolicitudHtml(matricula, "constancia", it) } ?: false
-            },
-            "solicitud_credencial" to {
+                    .getOrNull()?.let { html ->
+                        val t0 = System.nanoTime()
+                        val ok = NativeBridge.ingestSolicitudHtml(matricula, "constancia", html)
+                        Log.i(TAG, "Ingest solicitud_constancia ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
+                        ok
+                    } ?: false
+            })
+            add("solicitud_credencial" to {
                 fetchWithAutoLogin(SiadesEndpoints.SOLICITUD_CREDENCIAL)
-                    .getOrNull()?.let { NativeBridge.ingestSolicitudHtml(matricula, "credencial", it) } ?: false
-            }
-        )
+                    .getOrNull()?.let { html ->
+                        val t0 = System.nanoTime()
+                        val ok = NativeBridge.ingestSolicitudHtml(matricula, "credencial", html)
+                        Log.i(TAG, "Ingest solicitud_credencial ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
+                        ok
+                    } ?: false
+            })
+        }
 
         for ((section, runner) in tasks) {
             if (force || NativeBridge.shouldSync(section, maxAge)) {
-                if (runner()) updatedSections++
+                onProgress?.invoke(section.replace('_', ' '))
+                if (runner()) {
+                    updatedSections++
+                    bumpSyncRevision()
+                }
             }
         }
 
-        // Descarga de foto oficial aislada: invitado usa caché temporal; titular usa filesDir/avatars/.
-        val avatarFile = if (isGuest) {
-            File(appContext.cacheDir, "guest_avatar.jpg")
-        } else {
-            File(appContext.filesDir, "avatars/$matricula.jpg")
+        // Respaldo legacy solo si el HTML del dashboard no incluyó la foto embebida.
+        val avatarFile = avatarFileFor(matricula, isGuest)
+        if (!embeddedPhotoSaved && !avatarFile.exists()) {
+            client.downloadAvatar(matricula, avatarFile)
+                .onSuccess { f ->
+                    NativeBridge.updateFotoPath(matricula, f.absolutePath)
+                    bumpSyncRevision()
+                }
+                .onFailure { err ->
+                    Log.w(TAG, "Avatar fallback falló (${avatarFile.name}): ${err.message}")
+                }
         }
-        if (force || !avatarFile.exists()) {
-            client.downloadAvatar(matricula, avatarFile).onSuccess { f ->
-                NativeBridge.updateFotoPath(matricula, f.absolutePath)
-            }
-        }
+
+        Log.i(
+            TAG,
+            "syncAllInternal fin: updated=$updatedSections skipDashboard=$skipDashboard totalMs=${(System.nanoTime() - totalStart) / 1_000_000L}"
+        )
 
         return if (updatedSections > 0 || firstError == null) {
             Result.success(updatedSections)
@@ -553,6 +730,9 @@ class CobaemRepository private constructor(private val appContext: Context) {
     // --- Gestión de salida y cambio entre titular e invitado ---
 
     private fun exitGuestSessionInternal() {
+        backgroundSyncJob?.cancel()
+        _isBackgroundSyncing.value = false
+        _syncStatusMessage.value = null
         val hadGuest = guestCredentials != null || NativeBridge.isGuestSession()
         if (hadGuest) {
             guestHttpClient.logoutBestEffort()
@@ -573,6 +753,9 @@ class CobaemRepository private constructor(private val appContext: Context) {
     }
 
     suspend fun forgetOwnerAccount() = withContext(Dispatchers.IO) {
+        backgroundSyncJob?.cancel()
+        _isBackgroundSyncing.value = false
+        _syncStatusMessage.value = null
         exitGuestSessionInternal()
         val mat = sessionStore.getMatricula().orEmpty()
         ownerHttpClient.logoutBestEffort()
@@ -582,11 +765,14 @@ class CobaemRepository private constructor(private val appContext: Context) {
             File(appContext.filesDir, "avatars/$mat.jpg").delete()
         }
         sessionStore.clear()
+        bumpSyncRevision()
     }
 
     suspend fun logout() = forgetOwnerAccount()
 
     companion object {
+        private const val TAG = "CobaemSync"
+
         @Volatile
         private var INSTANCE: CobaemRepository? = null
 

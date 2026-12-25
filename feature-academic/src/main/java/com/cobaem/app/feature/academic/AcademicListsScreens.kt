@@ -30,7 +30,8 @@ import kotlinx.coroutines.launch
 fun MateriasScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val repo = remember { CobaemRepository.getInstance(context) }
-    val materias = remember { repo.loadMaterias() }
+    val syncRev by repo.syncRevision.collectAsState()
+    val materias = remember(syncRev) { repo.loadMaterias() }
 
     Scaffold(
         containerColor = CobaemCanvas,
@@ -137,7 +138,8 @@ fun MateriasScreen(onBack: () -> Unit) {
 fun PagosScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val repo = remember { CobaemRepository.getInstance(context) }
-    val pagos = remember { repo.loadPagos() }
+    val syncRev by repo.syncRevision.collectAsState()
+    val pagos = remember(syncRev) { repo.loadPagos() }
 
     Scaffold(
         containerColor = CobaemCanvas,
@@ -254,7 +256,8 @@ private fun InfoKeyValue(label: String, value: String, modifier: Modifier = Modi
 fun DocentesScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val repo = remember { CobaemRepository.getInstance(context) }
-    val docentes = remember { repo.loadDocentes() }
+    val syncRev by repo.syncRevision.collectAsState()
+    val docentes = remember(syncRev) { repo.loadDocentes() }
 
     Scaffold(
         containerColor = CobaemCanvas,
@@ -344,7 +347,8 @@ fun DocentesScreen(onBack: () -> Unit) {
 fun EvaluacionDocenteScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val repo = remember { CobaemRepository.getInstance(context) }
-    val estado = remember { repo.loadSeccionEstado("evaluacion_docente") }
+    val syncRev by repo.syncRevision.collectAsState()
+    val estado = remember(syncRev) { repo.loadSeccionEstado("evaluacion_docente") }
 
     Scaffold(
         containerColor = CobaemCanvas,
@@ -442,7 +446,11 @@ fun SolicitudesScreen(tipo: String, onBack: () -> Unit) {
 
     val isConstancia = tipo == "constancia"
     val seccionKey = "solicitud_$tipo"
+    val syncRev by repo.syncRevision.collectAsState()
     var estado by remember { mutableStateOf(repo.loadSeccionEstado(seccionKey)) }
+    LaunchedEffect(syncRev) {
+        estado = repo.loadSeccionEstado(seccionKey)
+    }
     var sending by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackIsError by remember { mutableStateOf(false) }

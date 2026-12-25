@@ -144,9 +144,8 @@ std::vector<std::pair<std::string, std::string>> extract_elements(
     return out;
 }
 
-std::string extract_first_href(const std::string& html) {
-    std::string lower = to_lower_ascii(html);
-    size_t pos = lower.find("href=");
+std::string extract_first_href_at(const std::string& html, const std::string& lower, size_t search_from) {
+    size_t pos = lower.find("href=", search_from);
     if (pos == std::string::npos) return "";
     pos += 5;
     while (pos < html.size() && std::isspace(static_cast<unsigned char>(html[pos]))) pos++;
@@ -164,6 +163,11 @@ std::string extract_first_href(const std::string& html) {
         }
         return decode_html_entities(trim(html.substr(pos, end - pos)));
     }
+}
+
+std::string extract_first_href(const std::string& html) {
+    std::string lower = to_lower_ascii(html);
+    return extract_first_href_at(html, lower, 0);
 }
 
 std::vector<HtmlTable> extract_tables(const std::string& html) {
@@ -245,13 +249,12 @@ std::string extract_first_pdf_url(const std::string& html) {
     std::string lower = to_lower_ascii(html);
     size_t pos = 0;
     while ((pos = lower.find("href=", pos)) != std::string::npos) {
-        size_t start = pos + 5;
-        std::string href = extract_first_href(html.substr(pos));
+        std::string href = extract_first_href_at(html, lower, pos);
         std::string lh = to_lower_ascii(href);
         if (lh.find(".pdf") != std::string::npos) {
             return href;
         }
-        pos = start;
+        pos += 5;
     }
     return "";
 }

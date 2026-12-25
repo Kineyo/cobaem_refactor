@@ -49,8 +49,9 @@ private fun gradeSemanticColor(value: String): Color {
 fun CalificacionesScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val repo = remember { CobaemRepository.getInstance(context) }
+    val syncRev by repo.syncRevision.collectAsState()
 
-    val allPayload = remember { repo.loadCalificaciones(semestreFilter = 0) }
+    val allPayload = remember(syncRev) { repo.loadCalificaciones(semestreFilter = 0) }
     val semestresDesc = remember(allPayload) {
         val fromSummary = allPayload.summary.porSemestre.map { it.semestre }
         val source = if (fromSummary.isNotEmpty()) fromSummary else allPayload.items.map { it.semestre }
