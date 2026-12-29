@@ -344,7 +344,7 @@ fun InstitutionalHeader(
                 Text(
                     text = "Portal Escolar",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF5A5656)
+                    color = CobaemWine
                 )
             }
             Image(

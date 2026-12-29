@@ -14,65 +14,66 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Paleta oscura vino/carbón 100% sólida (4 niveles tonales opacos, cero vidrio/transparencias)
+// Paleta personalizada 100% sólida basada en: #3A0B14, #702130, #A64B3B, #D6A06A, #F5E7D0
 
 // Nivel 0 — Lienzo base
-val CobaemCanvas = Color(0xFF14070A)
+val CobaemCanvas = Color(0xFF3A0B14)
 
 // Nivel 1 — Contenedores estándar
-val CobaemSurface = Color(0xFF200C12)
-val CobaemSurfaceSubtle = Color(0xFF281017)
-val CobaemBorder = Color(0xFF3A1A23)
-val CobaemDivider = Color(0xFF31151D)
+val CobaemSurface = Color(0xFF4B121D)
+val CobaemSurfaceSubtle = Color(0xFF5A1724)
+val CobaemBorder = Color(0xFF702130)
+val CobaemDivider = Color(0xFF5E1B28)
 
 // Nivel 2 — Superficies elevadas, héroes, KPIs y CTAs
-val CobaemSurfaceElevated = Color(0xFF2C1119)
-val CobaemBorderStrong = Color(0xFF542532)
-val CobaemWine = Color(0xFF8C2237)
-val CobaemWineDark = Color(0xFF5E1424)
-val CobaemGold = Color(0xFFE0B45A)
-val CobaemGoldSoft = Color(0xFF3A2910)
-val CobaemOnGold = Color(0xFF1C1304)
+val CobaemSurfaceElevated = Color(0xFF5C1A26)
+val CobaemBorderStrong = Color(0xFFA64B3B)
+val CobaemWine = Color(0xFF702130)
+val CobaemWineDark = Color(0xFF3A0B14)
+val CobaemTerracotta = Color(0xFFA64B3B)
+val CobaemGold = Color(0xFFD6A06A)
+val CobaemGoldSoft = Color(0xFF4A251B)
+val CobaemOnGold = Color(0xFF3A0B14)
 
 // Nivel 3 — Overlays, diálogos, menús y dropdowns
-val CobaemSurfaceOverlay = Color(0xFF361620)
-val CobaemBorderAccent = Color(0xFF6E3142)
+val CobaemSurfaceOverlay = Color(0xFF681E2C)
+val CobaemBorderAccent = Color(0xFFD6A06A)
 
-// Banda sólida clara exclusiva para preservar legibilidad de escudos oficiales sobre fondo oscuro
-val CobaemLogoPlate = Color(0xFFFAF5F6)
+// Placa sólida clara (crema #F5E7D0) para preservar legibilidad de escudos oficiales
+val CobaemLogoPlate = Color(0xFFF5E7D0)
 
 // Textos sólidos de alto contraste (WCAG AA/AAA)
-val CobaemTextPrimary = Color(0xFFFAF5F6)
-val CobaemTextSecondary = Color(0xFFD2C0C4)
-val CobaemTextMuted = Color(0xFFA0898F)
-val CobaemOnWine = Color(0xFFFFFFFF)
-val CobaemOnWineMuted = Color(0xFFEAD2D7)
+val CobaemTextPrimary = Color(0xFFF5E7D0)
+val CobaemTextSecondary = Color(0xFFE5CEB2)
+val CobaemTextMuted = Color(0xFFC9A98D)
+val CobaemOnWine = Color(0xFFF5E7D0)
+val CobaemOnWineMuted = Color(0xFFE3C8B2)
 
 // Neutrales sólidos para contrastes de minijuegos (ej. Jugador 2 en Reflejo 2P)
-val CobaemCharcoal = Color(0xFF2A2326)
-val CobaemCharcoalDark = Color(0xFF1A1417)
-val CobaemCharcoalMuted = Color(0xFFCFC3C7)
-val CobaemLockedSurface = Color(0xFF3A2F33)
+val CobaemCharcoal = Color(0xFFA64B3B)
+val CobaemCharcoalDark = Color(0xFF7D3428)
+val CobaemCharcoalMuted = Color(0xFFF5E7D0)
+val CobaemLockedSurface = Color(0xFF4E231D)
 
-// Estados semánticos 100% sólidos (WCAG AA)
-val CobaemGradePass = Color(0xFF6EE7A0)
-val CobaemGradePassSoft = Color(0xFF122E1E)
-val CobaemGradePassBorder = Color(0xFF245C3B)
+// Estados semánticos 100% sólidos (armonizados con la paleta vino/terracota/crema)
+val CobaemGradePass = Color(0xFF7AE5A7)
+val CobaemGradePassSoft = Color(0xFF1D3829)
+val CobaemGradePassBorder = Color(0xFF3B6E4E)
 
-val CobaemGradeYellow = Color(0xFFFCD34D)
-val CobaemGradeYellowSoft = Color(0xFF33250B)
-val CobaemGradeYellowBorder = Color(0xFF6B4C14)
+val CobaemGradeYellow = Color(0xFFF3C47A)
+val CobaemGradeYellowSoft = Color(0xFF4A2B14)
+val CobaemGradeYellowBorder = Color(0xFF8C5828)
 
-val CobaemGradeFail = Color(0xFFFCA5A5)
-val CobaemGradeFailSoft = Color(0xFF381418)
-val CobaemGradeFailBorder = Color(0xFF73262F)
+val CobaemGradeFail = Color(0xFFF79D8E)
+val CobaemGradeFailSoft = Color(0xFF4E1919)
+val CobaemGradeFailBorder = Color(0xFFA64B3B)
 
 // Superficies sólidas para canvas de minijuegos
-val CobaemGameSky = Color(0xFF1B0B10)
-val CobaemGameGround = Color(0xFF2C1119)
+val CobaemGameSky = Color(0xFF3A0B14)
+val CobaemGameGround = Color(0xFF5C1A26)
 val CobaemCactusDark = Color(0xFF1B4D36)
 val CobaemCactusMid = Color(0xFF348C63)
-val CobaemCactusEdge = Color(0xFF6EE7A0)
+val CobaemCactusEdge = Color(0xFF7AE5A7)
 
 // Cuadrícula estricta de 8 puntos (Micro = 4.dp solo para micro-detalles)
 object CobaemSpacing {
