@@ -29,10 +29,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val darkBarArgb = CobaemCanvas.toArgb()
+        val lightBarArgb = CobaemCanvas.toArgb()
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(darkBarArgb),
-            navigationBarStyle = SystemBarStyle.dark(darkBarArgb)
+            statusBarStyle = SystemBarStyle.light(lightBarArgb, lightBarArgb),
+            navigationBarStyle = SystemBarStyle.light(lightBarArgb, lightBarArgb)
         )
 
         setContent {

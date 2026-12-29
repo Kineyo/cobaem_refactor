@@ -268,7 +268,7 @@ fun CobaemDirectoryRow(
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = iconTint,
+                tint = CobaemWine,
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -519,8 +519,8 @@ fun CobaemFeaturedActionCard(
                         CobaemStatusPill(
                             text = badge,
                             containerColor = CobaemWineDark,
-                            contentColor = CobaemGold,
-                            borderColor = CobaemGradeYellowBorder
+                            contentColor = CobaemOnWine,
+                            borderColor = Color(0xFF8C3647)
                         )
                     }
                 }
@@ -535,7 +535,7 @@ fun CobaemFeaturedActionCard(
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = CobaemGold,
+                tint = CobaemOnWine,
                 modifier = Modifier.size(24.dp)
             )
         }
@@ -711,10 +711,10 @@ fun cobaemAccentButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
 
 @Composable
 fun cobaemSwitchColors(): SwitchColors = SwitchDefaults.colors(
-    checkedThumbColor = CobaemOnGold,
-    checkedTrackColor = CobaemGold,
-    checkedBorderColor = CobaemGold,
-    uncheckedThumbColor = CobaemTextSecondary,
+    checkedThumbColor = CobaemOnWine,
+    checkedTrackColor = CobaemWine,
+    checkedBorderColor = CobaemWine,
+    uncheckedThumbColor = CobaemTextMuted,
     uncheckedTrackColor = CobaemSurfaceSubtle,
     uncheckedBorderColor = CobaemBorderStrong
 )

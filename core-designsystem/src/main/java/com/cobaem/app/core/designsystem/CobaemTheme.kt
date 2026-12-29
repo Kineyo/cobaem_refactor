@@ -4,7 +4,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -14,66 +14,66 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Paleta personalizada 100% sólida basada en: #3A0B14, #702130, #A64B3B, #D6A06A, #F5E7D0
+// Paleta elegante 100% sólida: fondo crema + vinos de alto contraste
 
-// Nivel 0 — Lienzo base
-val CobaemCanvas = Color(0xFF3A0B14)
+// Nivel 0 — Lienzo base crema
+val CobaemCanvas = Color(0xFFF6EEE2)
 
 // Nivel 1 — Contenedores estándar
-val CobaemSurface = Color(0xFF4B121D)
-val CobaemSurfaceSubtle = Color(0xFF5A1724)
-val CobaemBorder = Color(0xFF702130)
-val CobaemDivider = Color(0xFF5E1B28)
+val CobaemSurface = Color(0xFFFFFBF5)
+val CobaemSurfaceSubtle = Color(0xFFEFE4D4)
+val CobaemBorder = Color(0xFFDCCBB6)
+val CobaemDivider = Color(0xFFE7D9C8)
 
 // Nivel 2 — Superficies elevadas, héroes, KPIs y CTAs
-val CobaemSurfaceElevated = Color(0xFF5C1A26)
-val CobaemBorderStrong = Color(0xFFA64B3B)
-val CobaemWine = Color(0xFF702130)
-val CobaemWineDark = Color(0xFF3A0B14)
-val CobaemTerracotta = Color(0xFFA64B3B)
-val CobaemGold = Color(0xFFD6A06A)
-val CobaemGoldSoft = Color(0xFF4A251B)
-val CobaemOnGold = Color(0xFF3A0B14)
+val CobaemSurfaceElevated = Color(0xFFFFFFFF)
+val CobaemBorderStrong = Color(0xFFC3A68D)
+val CobaemWine = Color(0xFF6B1829)
+val CobaemWineDark = Color(0xFF420B17)
+val CobaemTerracotta = Color(0xFF9E4435)
+val CobaemGold = Color(0xFF8C5A22)
+val CobaemGoldSoft = Color(0xFFF7EBD8)
+val CobaemOnGold = Color(0xFFFFFBF5)
 
 // Nivel 3 — Overlays, diálogos, menús y dropdowns
-val CobaemSurfaceOverlay = Color(0xFF681E2C)
-val CobaemBorderAccent = Color(0xFFD6A06A)
+val CobaemSurfaceOverlay = Color(0xFFFFFDF9)
+val CobaemBorderAccent = Color(0xFF8F5A42)
 
-// Placa sólida clara (crema #F5E7D0) para preservar legibilidad de escudos oficiales
-val CobaemLogoPlate = Color(0xFFF5E7D0)
+// Placa sólida clara para escudos oficiales
+val CobaemLogoPlate = Color(0xFFFFFBF5)
 
-// Textos sólidos de alto contraste (WCAG AA/AAA)
-val CobaemTextPrimary = Color(0xFFF5E7D0)
-val CobaemTextSecondary = Color(0xFFE5CEB2)
-val CobaemTextMuted = Color(0xFFC9A98D)
+// Textos de alto contraste: negro total sobre beige/crema y beige sobre vino
+val CobaemTextPrimary = Color(0xFF000000)
+val CobaemTextSecondary = Color(0xFF1A1A1A)
+val CobaemTextMuted = Color(0xFF333333)
 val CobaemOnWine = Color(0xFFF5E7D0)
-val CobaemOnWineMuted = Color(0xFFE3C8B2)
+val CobaemOnWineMuted = Color(0xFFEAD7BC)
 
-// Neutrales sólidos para contrastes de minijuegos (ej. Jugador 2 en Reflejo 2P)
-val CobaemCharcoal = Color(0xFFA64B3B)
-val CobaemCharcoalDark = Color(0xFF7D3428)
+// Contrastes sólidos para minijuegos (ej. Jugador 2 en Reflejo 2P)
+val CobaemCharcoal = Color(0xFF3D1A22)
+val CobaemCharcoalDark = Color(0xFF260E14)
 val CobaemCharcoalMuted = Color(0xFFF5E7D0)
-val CobaemLockedSurface = Color(0xFF4E231D)
+val CobaemLockedSurface = Color(0xFF5A3B42)
 
-// Estados semánticos 100% sólidos (armonizados con la paleta vino/terracota/crema)
-val CobaemGradePass = Color(0xFF7AE5A7)
-val CobaemGradePassSoft = Color(0xFF1D3829)
-val CobaemGradePassBorder = Color(0xFF3B6E4E)
+// Semáforo de calificaciones 100% sólido (verde 8.0–10, amarillo 6.0–7.9, rojo <= 5.9)
+val CobaemGradePass = Color(0xFF1B8A3C)
+val CobaemGradePassSoft = Color(0xFFE7F6EC)
+val CobaemGradePassBorder = Color(0xFF1B8A3C)
 
-val CobaemGradeYellow = Color(0xFFF3C47A)
-val CobaemGradeYellowSoft = Color(0xFF4A2B14)
-val CobaemGradeYellowBorder = Color(0xFF8C5828)
+val CobaemGradeYellow = Color(0xFFD99A00)
+val CobaemGradeYellowSoft = Color(0xFFFFF8DC)
+val CobaemGradeYellowBorder = Color(0xFFD99A00)
 
-val CobaemGradeFail = Color(0xFFF79D8E)
-val CobaemGradeFailSoft = Color(0xFF4E1919)
-val CobaemGradeFailBorder = Color(0xFFA64B3B)
+val CobaemGradeFail = Color(0xFFC62828)
+val CobaemGradeFailSoft = Color(0xFFFDECEC)
+val CobaemGradeFailBorder = Color(0xFFC62828)
 
 // Superficies sólidas para canvas de minijuegos
-val CobaemGameSky = Color(0xFF3A0B14)
-val CobaemGameGround = Color(0xFF5C1A26)
-val CobaemCactusDark = Color(0xFF1B4D36)
-val CobaemCactusMid = Color(0xFF348C63)
-val CobaemCactusEdge = Color(0xFF7AE5A7)
+val CobaemGameSky = Color(0xFFFFFBF5)
+val CobaemGameGround = Color(0xFFEFE4D4)
+val CobaemCactusDark = Color(0xFF163A2D)
+val CobaemCactusMid = Color(0xFF2E6F4E)
+val CobaemCactusEdge = Color(0xFF1F4E3D)
 
 // Cuadrícula estricta de 8 puntos (Micro = 4.dp solo para micro-detalles)
 object CobaemSpacing {
@@ -110,21 +110,21 @@ val InterFontFamily = FontFamily(
 
 fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
 
-private val SolidWineDarkColors = darkColorScheme(
+private val SolidCreamWineColors = lightColorScheme(
     primary = CobaemWine,
     onPrimary = CobaemOnWine,
-    primaryContainer = CobaemWineDark,
-    onPrimaryContainer = CobaemOnWine,
+    primaryContainer = CobaemSurfaceSubtle,
+    onPrimaryContainer = CobaemWineDark,
     secondary = CobaemGold,
     onSecondary = CobaemOnGold,
     secondaryContainer = CobaemGoldSoft,
     onSecondaryContainer = CobaemGold,
     tertiary = CobaemCharcoal,
-    onTertiary = CobaemTextPrimary,
-    tertiaryContainer = CobaemSurfaceElevated,
+    onTertiary = CobaemOnWine,
+    tertiaryContainer = CobaemSurfaceSubtle,
     onTertiaryContainer = CobaemTextPrimary,
     error = CobaemGradeFail,
-    onError = Color(0xFF2B0B0F),
+    onError = CobaemOnWine,
     errorContainer = CobaemGradeFailSoft,
     onErrorContainer = CobaemGradeFail,
     background = CobaemCanvas,
@@ -134,8 +134,8 @@ private val SolidWineDarkColors = darkColorScheme(
     surfaceVariant = CobaemSurfaceSubtle,
     onSurfaceVariant = CobaemTextSecondary,
     surfaceTint = CobaemSurface,
-    surfaceBright = CobaemSurfaceOverlay,
-    surfaceDim = CobaemCanvas,
+    surfaceBright = CobaemSurfaceElevated,
+    surfaceDim = CobaemSurfaceSubtle,
     surfaceContainerLowest = CobaemCanvas,
     surfaceContainerLow = CobaemSurface,
     surfaceContainer = CobaemSurface,
@@ -258,7 +258,7 @@ fun CobaemTheme(
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = SolidWineDarkColors,
+        colorScheme = SolidCreamWineColors,
         typography = CobaemTypography,
         shapes = CobaemShapes,
         content = content
