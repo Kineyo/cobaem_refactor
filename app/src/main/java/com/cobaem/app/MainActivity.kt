@@ -16,6 +16,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.cobaem.app.core.designsystem.CobaemCanvas
 import com.cobaem.app.core.designsystem.CobaemTheme
+import com.cobaem.app.core.designsystem.CobaemWine
 import com.cobaem.app.feature.about.AcercaDeScreen
 import com.cobaem.app.feature.about.AppUpdateAutoChecker
 import com.cobaem.app.feature.academic.*
@@ -29,10 +30,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val lightBarArgb = CobaemCanvas.toArgb()
+        val wineBarArgb = CobaemWine.toArgb()
+        val creamBarArgb = CobaemCanvas.toArgb()
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(lightBarArgb, lightBarArgb),
-            navigationBarStyle = SystemBarStyle.light(lightBarArgb, lightBarArgb)
+            statusBarStyle = SystemBarStyle.dark(wineBarArgb),
+            navigationBarStyle = SystemBarStyle.light(creamBarArgb, creamBarArgb)
         )
 
         setContent {

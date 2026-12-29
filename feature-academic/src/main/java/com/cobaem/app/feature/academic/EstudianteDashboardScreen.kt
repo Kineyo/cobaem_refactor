@@ -226,13 +226,13 @@ fun EstudianteDashboardScreen(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
                                 strokeWidth = 2.dp,
-                                color = CobaemGold
+                                color = CobaemOnWine
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Rounded.Sync,
                                 contentDescription = "Sincronizar",
-                                tint = CobaemTextPrimary
+                                tint = CobaemOnWine
                             )
                         }
                     }
@@ -245,7 +245,7 @@ fun EstudianteDashboardScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Logout,
                             contentDescription = if (isGuest) "Salir de Modo Invitado" else "Opciones de cuenta",
-                            tint = CobaemTextPrimary
+                            tint = CobaemOnWine
                         )
                     }
                 }

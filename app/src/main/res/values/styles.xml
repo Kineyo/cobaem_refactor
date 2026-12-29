@@ -2,7 +2,7 @@
 <resources>
     <style name="Theme.Cobaem" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#F6EEE2</item>
-        <item name="android:statusBarColor">#F6EEE2</item>
+        <item name="android:statusBarColor">#6B1829</item>
         <item name="android:navigationBarColor">#F6EEE2</item>
     </style>
 </resources>

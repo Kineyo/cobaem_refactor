@@ -2,11 +2,9 @@ package com.cobaem.app.feature.academic
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.Menu
@@ -163,7 +161,7 @@ fun CalificacionesScreen(onBack: () -> Unit) {
                             Icon(
                                 imageVector = Icons.Rounded.Menu,
                                 contentDescription = "Seleccionar semestre",
-                                tint = CobaemWine
+                                tint = CobaemOnWine
                             )
                         }
                         DropdownMenu(
@@ -227,15 +225,15 @@ fun CalificacionesScreen(onBack: () -> Unit) {
                 .background(MaterialTheme.colorScheme.background),
             contentPadding = PaddingValues(
                 top = padding.calculateTopPadding() + CobaemSpacing.Sm,
-                bottom = padding.calculateBottomPadding() + CobaemSpacing.Md,
-                start = CobaemSpacing.Sm,
-                end = CobaemSpacing.Sm
+                bottom = padding.calculateBottomPadding() + CobaemSpacing.Md
             ),
             verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
         ) {
             if (payload.items.isNotEmpty() || semestresDesc.isNotEmpty()) {
                 item(key = "kpi_summary") {
-                    CobaemElevatedCard {
+                    CobaemElevatedCard(
+                        modifier = Modifier.padding(horizontal = CobaemSpacing.Sm)
+                    ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -334,7 +332,8 @@ fun CalificacionesScreen(onBack: () -> Unit) {
                     CobaemEmptyState(
                         icon = Icons.Rounded.Assessment,
                         title = "Aún no hay calificaciones guardadas",
-                        subtitle = "Abre tu panel y toca Sincronizar para descargar tu historial académico."
+                        subtitle = "Abre tu panel y toca Sincronizar para descargar tu historial académico.",
+                        modifier = Modifier.padding(horizontal = CobaemSpacing.Sm)
                     )
                 }
             } else {
@@ -475,7 +474,7 @@ private fun GradeSectionHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = CobaemSpacing.Xs),
+            .padding(horizontal = CobaemSpacing.Sm, vertical = CobaemSpacing.Micro),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -503,15 +502,14 @@ private fun GradeSectionHeader(
 private data class GradeTableCol(
     val header: String,
     val value: String,
-    val widthDp: Int,
     val valueColor: Color = CobaemTextPrimary,
     val isBold: Boolean = false
 )
 
 /**
- * Tarjeta inspirada en la tabla de SIADES/SIADES_materias.html:
- * cabecera vino de alto contraste + rejilla plana con todas las columnas al mismo nivel:
- * P1 | P2 | Trabajo F. | Final | R1 | R2 | R3 | Periodo
+ * Tarjeta borde a borde inspirada en la tabla de SIADES/SIADES_materias.html:
+ * cabecera vino de alto contraste + rejilla amplia con las 4 columnas principales:
+ * P1 | P2 | Trabajo F. | Final
  */
 @Composable
 private fun CalificacionTableCard(item: CalificacionDto) {
@@ -528,35 +526,30 @@ private fun CalificacionTableCard(item: CalificacionDto) {
     }
 
     val columns = listOf(
-        GradeTableCol("P1", fmtSubjectScore(item.p1), 44, scoreColor(item.p1)),
-        GradeTableCol("P2", fmtSubjectScore(item.p2), 44, scoreColor(item.p2)),
-        GradeTableCol("Trabajo F.", tfText, 76, if (tfText != "-") CobaemGold else CobaemTextMuted),
-        GradeTableCol("Final", finalText, 54, scoreColor(effective), isBold = true),
-        GradeTableCol("R1", item.r1.trim().ifBlank { "-" }, 40, if (item.r1.isNotBlank()) CobaemGradeYellow else CobaemTextMuted),
-        GradeTableCol("R2", item.r2.trim().ifBlank { "-" }, 40, if (item.r2.isNotBlank()) CobaemGradeYellow else CobaemTextMuted),
-        GradeTableCol("R3", item.r3.trim().ifBlank { "-" }, 40, if (item.r3.isNotBlank()) CobaemGradeYellow else CobaemTextMuted),
-        GradeTableCol("Periodo", item.periodo.trim().ifBlank { "-" }, 64, CobaemTextSecondary)
+        GradeTableCol("P1", fmtSubjectScore(item.p1), scoreColor(item.p1)),
+        GradeTableCol("P2", fmtSubjectScore(item.p2), scoreColor(item.p2)),
+        GradeTableCol("Trabajo F.", tfText, if (tfText != "-") CobaemGold else CobaemTextMuted),
+        GradeTableCol("Final", finalText, scoreColor(effective), isBold = true)
     )
 
-    val hScroll = rememberScrollState()
-
-    CobaemCard(
-        shape = MaterialTheme.shapes.medium,
-        borderColor = CobaemBorderStrong,
-        containerColor = CobaemSurfaceElevated
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(CobaemSurfaceElevated)
     ) {
-        // Cabecera vino con el nombre de la materia
+        HorizontalDivider(color = CobaemWineDark, thickness = 1.dp)
+        // Cabecera vino borde a borde con el nombre de la materia
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(CobaemWine)
-                .padding(horizontal = CobaemSpacing.Sm, vertical = CobaemSpacing.Xs),
+                .padding(horizontal = CobaemSpacing.Sm, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = item.materia,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 color = CobaemOnWine,
                 modifier = Modifier.weight(1f),
                 maxLines = 2,
@@ -565,84 +558,80 @@ private fun CalificacionTableCard(item: CalificacionDto) {
             Spacer(Modifier.width(CobaemSpacing.Xs))
             Text(
                 text = "Sem ${item.semestre}",
-                style = MaterialTheme.typography.labelSmall.tabular(),
+                style = MaterialTheme.typography.labelMedium.tabular(),
                 color = CobaemOnWineMuted
             )
         }
 
-        // Rejilla SIADES: todas las columnas al mismo nivel visual
-        Column(
+        // Encabezados de la tabla (mismo nivel visual)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(hScroll)
+                .height(IntrinsicSize.Min)
+                .background(CobaemSurfaceSubtle)
         ) {
-            // Fila de encabezados (estilo SIADES_materias.html)
-            Row(
-                modifier = Modifier
-                    .height(IntrinsicSize.Min)
-                    .background(CobaemSurfaceSubtle)
-            ) {
-                columns.forEachIndexed { idx, col ->
-                    if (idx > 0) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .width(1.dp)
-                                .background(CobaemBorder)
-                        )
-                    }
+            columns.forEachIndexed { idx, col ->
+                if (idx > 0) {
                     Box(
                         modifier = Modifier
-                            .width(col.widthDp.dp)
-                            .padding(horizontal = 4.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = col.header,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = CobaemTextSecondary,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1
-                        )
-                    }
+                            .fillMaxHeight()
+                            .width(1.dp)
+                            .background(CobaemBorder)
+                    )
                 }
-            }
-
-            HorizontalDivider(color = CobaemBorder, thickness = 1.dp)
-
-            // Fila de valores (todas las calificaciones al mismo nivel)
-            Row(
-                modifier = Modifier
-                    .height(IntrinsicSize.Min)
-                    .background(CobaemSurfaceElevated)
-            ) {
-                columns.forEachIndexed { idx, col ->
-                    if (idx > 0) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .width(1.dp)
-                                .background(CobaemDivider)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(col.widthDp.dp)
-                            .padding(horizontal = 4.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = col.value,
-                            style = (if (col.isBold) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium).tabular(),
-                            fontWeight = if (col.isBold) FontWeight.Bold else FontWeight.Medium,
-                            color = col.valueColor,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1
-                        )
-                    }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = col.header,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = CobaemTextPrimary,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
+                    )
                 }
             }
         }
+
+        HorizontalDivider(color = CobaemBorder, thickness = 1.dp)
+
+        // Valores de calificaciones amplios (borde a borde)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .background(CobaemSurfaceElevated)
+        ) {
+            columns.forEachIndexed { idx, col ->
+                if (idx > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(1.dp)
+                            .background(CobaemDivider)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp, vertical = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = col.value,
+                        style = (if (col.isBold) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium).tabular(),
+                        fontWeight = FontWeight.Bold,
+                        color = col.valueColor,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = CobaemBorderStrong, thickness = 1.dp)
     }
 }

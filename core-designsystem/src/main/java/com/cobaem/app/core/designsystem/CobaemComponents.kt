@@ -47,7 +47,7 @@ fun CobaemTopBar(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
+                        color = CobaemOnWine,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -55,7 +55,7 @@ fun CobaemTopBar(
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = CobaemOnWineMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -73,7 +73,7 @@ fun CobaemTopBar(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = "Regresar",
-                                tint = MaterialTheme.colorScheme.onBackground
+                                tint = CobaemOnWine
                             )
                         }
                     }
@@ -81,14 +81,14 @@ fun CobaemTopBar(
             },
             actions = actions,
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background,
-                scrolledContainerColor = CobaemSurface,
-                titleContentColor = MaterialTheme.colorScheme.onBackground,
-                navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-                actionIconContentColor = MaterialTheme.colorScheme.onBackground
+                containerColor = CobaemWine,
+                scrolledContainerColor = CobaemWineDark,
+                titleContentColor = CobaemOnWine,
+                navigationIconContentColor = CobaemOnWine,
+                actionIconContentColor = CobaemOnWine
             )
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+        HorizontalDivider(color = CobaemWineDark, thickness = 1.dp)
     }
 }
 

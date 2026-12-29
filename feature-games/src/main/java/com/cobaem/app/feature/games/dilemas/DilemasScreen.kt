@@ -129,13 +129,20 @@ fun DilemasScreen(onBack: () -> Unit) {
                         Text(
                             text = "10s",
                             style = MaterialTheme.typography.labelMedium.tabular(),
-                            color = CobaemTextPrimary
+                            color = CobaemOnWine
                         )
                         Spacer(Modifier.width(CobaemSpacing.Micro))
                         Switch(
                             checked = timerEnabled,
                             onCheckedChange = { timerEnabled = it },
-                            colors = cobaemSwitchColors()
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = CobaemWine,
+                                checkedTrackColor = CobaemOnWine,
+                                checkedBorderColor = CobaemOnWine,
+                                uncheckedThumbColor = CobaemOnWineMuted,
+                                uncheckedTrackColor = CobaemWineDark,
+                                uncheckedBorderColor = CobaemOnWineMuted
+                            )
                         )
                     }
                 }
