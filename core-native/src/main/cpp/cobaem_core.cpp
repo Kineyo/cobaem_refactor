@@ -2,6 +2,7 @@
 #include <jni.h>
 #include <mutex>
 #include <string>
+#include <utility>
 
 #include "db/database.hpp"
 #include "games/game_engines.hpp"
@@ -19,6 +20,20 @@ std::mutex g_hormiga_mutex;
 
 cobaem::db::OfflineDatabase& active_db() {
     return g_guest_active.load() ? g_guest_db : g_db;
+}
+
+// Enrutamiento explícito: si forGuest == JNI_TRUE y la sesión de invitado ya no está activa,
+// devuelve nullptr para abortar limpiamente sin contaminar jamás g_db.
+template <typename Fn>
+auto with_target_db(jboolean forGuest, Fn&& fn, decltype(fn(std::declval<cobaem::db::OfflineDatabase&>())) fallback) {
+    if (forGuest == JNI_TRUE) {
+        std::lock_guard<std::mutex> lock(g_guest_mutex);
+        if (!g_guest_active.load()) {
+            return fallback;
+        }
+        return fn(g_guest_db);
+    }
+    return fn(g_db);
 }
 
 std::string from_jstring(JNIEnv* env, jstring s) {
@@ -95,85 +110,158 @@ Java_com_cobaem_app_core_native_NativeBridge_nativeClearAlumnoPersonalizacion(
     g_db.clear_alumno_personalizacion(from_jstring(env, matricula));
 }
 
-// --- Operaciones académicas (enrutan a g_guest_db cuando Modo Invitado está activo) ---
+// --- Operaciones académicas (enrutamiento explícito titular/invitado) ---
 
 JNIEXPORT jboolean JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeShouldSync(
-    JNIEnv* env, jobject, jstring seccion, jlong maxAgeSeconds
+    JNIEnv* env, jobject, jstring matricula, jstring seccion, jlong maxAgeSeconds, jboolean forGuest
 ) {
-    return active_db().should_sync(from_jstring(env, seccion), static_cast<int64_t>(maxAgeSeconds))
-        ? JNI_TRUE : JNI_FALSE;
+    std::string mat = from_jstring(env, matricula);
+    std::string sec = from_jstring(env, seccion);
+    return with_target_db(
+        forGuest,
+        [&](cobaem::db::OfflineDatabase& db) {
+            return db.should_sync(mat, sec, static_cast<int64_t>(maxAgeSeconds)) ? JNI_TRUE : JNI_FALSE;
+        },
+        JNI_FALSE
+    );
 }
 
 JNIEXPORT jlong JNICALL
-Java_com_cobaem_app_core_native_NativeBridge_nativeLastSyncEpoch(JNIEnv* env, jobject, jstring seccion) {
-    return static_cast<jlong>(active_db().last_sync_epoch(from_jstring(env, seccion)));
+Java_com_cobaem_app_core_native_NativeBridge_nativeLastSyncEpoch(
+    JNIEnv* env, jobject, jstring matricula, jstring seccion, jboolean forGuest
+) {
+    std::string mat = from_jstring(env, matricula);
+    std::string sec = from_jstring(env, seccion);
+    return with_target_db(
+        forGuest,
+        [&](cobaem::db::OfflineDatabase& db) {
+            return static_cast<jlong>(db.last_sync_epoch(mat, sec));
+        },
+        static_cast<jlong>(0)
+    );
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeIngestDashboardHtml(
-    JNIEnv* env, jobject, jstring matriculaHint, jstring html
+    JNIEnv* env, jobject, jstring matriculaHint, jstring html, jboolean forGuest
 ) {
-    return active_db().ingest_dashboard_html(from_jstring(env, matriculaHint), from_jstring(env, html))
-        ? JNI_TRUE : JNI_FALSE;
+    std::string mat = from_jstring(env, matriculaHint);
+    std::string body = from_jstring(env, html);
+    return with_target_db(
+        forGuest,
+        [&](cobaem::db::OfflineDatabase& db) {
+            return db.ingest_dashboard_html(mat, body) ? JNI_TRUE : JNI_FALSE;
+        },
+        JNI_FALSE
+    );
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeIngestCalificacionesHtml(
-    JNIEnv* env, jobject, jstring matricula, jstring html
+    JNIEnv* env, jobject, jstring matricula, jstring html, jboolean forGuest
 ) {
-    return active_db().ingest_calificaciones_html(from_jstring(env, matricula), from_jstring(env, html))
-        ? JNI_TRUE : JNI_FALSE;
+    std::string mat = from_jstring(env, matricula);
+    std::string body = from_jstring(env, html);
+    return with_target_db(
+        forGuest,
+        [&](cobaem::db::OfflineDatabase& db) {
+            return db.ingest_calificaciones_html(mat, body) ? JNI_TRUE : JNI_FALSE;
+        },
+        JNI_FALSE
+    );
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeIngestMateriasHtml(
-    JNIEnv* env, jobject, jstring matricula, jstring html
+    JNIEnv* env, jobject, jstring matricula, jstring html, jboolean forGuest
 ) {
-    return active_db().ingest_materias_html(from_jstring(env, matricula), from_jstring(env, html))
-        ? JNI_TRUE : JNI_FALSE;
+    std::string mat = from_jstring(env, matricula);
+    std::string body = from_jstring(env, html);
+    return with_target_db(
+        forGuest,
+        [&](cobaem::db::OfflineDatabase& db) {
+            return db.ingest_materias_html(mat, body) ? JNI_TRUE : JNI_FALSE;
+        },
+        JNI_FALSE
+    );
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeIngestPagosHtml(
-    JNIEnv* env, jobject, jstring matricula, jstring html
+    JNIEnv* env, jobject, jstring matricula, jstring html, jboolean forGuest
 ) {
-    return active_db().ingest_pagos_html(from_jstring(env, matricula), from_jstring(env, html))
-        ? JNI_TRUE : JNI_FALSE;
+    std::string mat = from_jstring(env, matricula);
+    std::string body = from_jstring(env, html);
+    return with_target_db(
+        forGuest,
+        [&](cobaem::db::OfflineDatabase& db) {
+            return db.ingest_pagos_html(mat, body) ? JNI_TRUE : JNI_FALSE;
+        },
+        JNI_FALSE
+    );
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeIngestDocentesHtml(
-    JNIEnv* env, jobject, jstring matricula, jstring html
+    JNIEnv* env, jobject, jstring matricula, jstring html, jboolean forGuest
 ) {
-    return active_db().ingest_docentes_html(from_jstring(env, matricula), from_jstring(env, html))
-        ? JNI_TRUE : JNI_FALSE;
+    std::string mat = from_jstring(env, matricula);
+    std::string body = from_jstring(env, html);
+    return with_target_db(
+        forGuest,
+        [&](cobaem::db::OfflineDatabase& db) {
+            return db.ingest_docentes_html(mat, body) ? JNI_TRUE : JNI_FALSE;
+        },
+        JNI_FALSE
+    );
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeIngestEvaluacionHtml(
-    JNIEnv* env, jobject, jstring matricula, jstring html
+    JNIEnv* env, jobject, jstring matricula, jstring html, jboolean forGuest
 ) {
-    return active_db().ingest_evaluacion_html(from_jstring(env, matricula), from_jstring(env, html))
-        ? JNI_TRUE : JNI_FALSE;
+    std::string mat = from_jstring(env, matricula);
+    std::string body = from_jstring(env, html);
+    return with_target_db(
+        forGuest,
+        [&](cobaem::db::OfflineDatabase& db) {
+            return db.ingest_evaluacion_html(mat, body) ? JNI_TRUE : JNI_FALSE;
+        },
+        JNI_FALSE
+    );
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeIngestSolicitudHtml(
-    JNIEnv* env, jobject, jstring matricula, jstring tipo, jstring html
+    JNIEnv* env, jobject, jstring matricula, jstring tipo, jstring html, jboolean forGuest
 ) {
-    return active_db().ingest_solicitud_html(
-        from_jstring(env, matricula),
-        from_jstring(env, tipo),
-        from_jstring(env, html)
-    ) ? JNI_TRUE : JNI_FALSE;
+    std::string mat = from_jstring(env, matricula);
+    std::string t = from_jstring(env, tipo);
+    std::string body = from_jstring(env, html);
+    return with_target_db(
+        forGuest,
+        [&](cobaem::db::OfflineDatabase& db) {
+            return db.ingest_solicitud_html(mat, t, body) ? JNI_TRUE : JNI_FALSE;
+        },
+        JNI_FALSE
+    );
 }
 
 JNIEXPORT void JNICALL
 Java_com_cobaem_app_core_native_NativeBridge_nativeUpdateFotoPath(
-    JNIEnv* env, jobject, jstring matricula, jstring localPath
+    JNIEnv* env, jobject, jstring matricula, jstring localPath, jboolean forGuest
 ) {
-    active_db().update_foto_path(from_jstring(env, matricula), from_jstring(env, localPath));
+    std::string mat = from_jstring(env, matricula);
+    std::string path = from_jstring(env, localPath);
+    if (forGuest == JNI_TRUE) {
+        std::lock_guard<std::mutex> lock(g_guest_mutex);
+        if (g_guest_active.load()) {
+            g_guest_db.update_foto_path(mat, path);
+        }
+    } else {
+        g_db.update_foto_path(mat, path);
+    }
 }
 
 JNIEXPORT jstring JNICALL

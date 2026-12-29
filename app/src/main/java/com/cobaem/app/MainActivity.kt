@@ -2,18 +2,20 @@ package com.cobaem.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
-import androidx.core.view.WindowCompat
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.cobaem.app.core.designsystem.CobaemCanvas
 import com.cobaem.app.core.designsystem.CobaemTheme
-import com.cobaem.app.core.designsystem.CobaemWineDark
 import com.cobaem.app.feature.about.AcercaDeScreen
 import com.cobaem.app.feature.about.AppUpdateAutoChecker
 import com.cobaem.app.feature.academic.*
@@ -27,19 +29,27 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        @Suppress("DEPRECATION")
-        window.statusBarColor = CobaemWineDark.toArgb()
-        @Suppress("DEPRECATION")
-        window.navigationBarColor = CobaemCanvas.toArgb()
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = true
-        }
+        val darkBarArgb = CobaemCanvas.toArgb()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(darkBarArgb),
+            navigationBarStyle = SystemBarStyle.dark(darkBarArgb)
+        )
 
         setContent {
             CobaemTheme {
-                AppUpdateAutoChecker()
                 val nav = rememberNavController()
+                val backStackEntry by nav.currentBackStackEntryAsState()
+                val currentRoute = backStackEntry?.destination?.route
+                val allowUpdateDialog = currentRoute == "home" || currentRoute == "about"
+
+                fun navigateSingleTop(route: String) {
+                    nav.navigate(route) {
+                        launchSingleTop = true
+                    }
+                }
+
+                AppUpdateAutoChecker(allowDialog = allowUpdateDialog)
+
                 NavHost(
                     navController = nav,
                     startDestination = "home",
@@ -49,17 +59,19 @@ class MainActivity : ComponentActivity() {
                     popExitTransition = { fadeOut(animationSpec = tween(180)) }
                 ) {
                     composable("home") {
-                        HomeScreen(onNavigate = { route -> nav.navigate(route) })
+                        HomeScreen(onNavigate = ::navigateSingleTop)
                     }
                     composable("auto_login") {
                         AutoLoginScreen(
                             onGoDashboard = {
                                 nav.navigate("estudiante_dashboard") {
+                                    launchSingleTop = true
                                     popUpTo("auto_login") { inclusive = true }
                                 }
                             },
                             onGoLogin = {
                                 nav.navigate("login_estudiante") {
+                                    launchSingleTop = true
                                     popUpTo("auto_login") { inclusive = true }
                                 }
                             }
@@ -69,6 +81,7 @@ class MainActivity : ComponentActivity() {
                         LoginEstudianteScreen(
                             onLoginSuccess = {
                                 nav.navigate("estudiante_dashboard") {
+                                    launchSingleTop = true
                                     popUpTo("login_estudiante") { inclusive = true }
                                 }
                             },
@@ -77,9 +90,10 @@ class MainActivity : ComponentActivity() {
                     }
                     composable("estudiante_dashboard") {
                         EstudianteDashboardScreen(
-                            onNavigate = { route -> nav.navigate(route) },
+                            onNavigate = ::navigateSingleTop,
                             onLoggedOut = {
                                 nav.navigate("login_estudiante") {
+                                    launchSingleTop = true
                                     popUpTo("estudiante_dashboard") { inclusive = true }
                                 }
                             },
@@ -115,9 +129,9 @@ class MainActivity : ComponentActivity() {
                     }
                     composable("games") {
                         GamesHubScreen(
-                            onOpenHormiga = { nav.navigate("games/hormiga") },
-                            onOpenDilemas = { nav.navigate("games/dilemas") },
-                            onOpenReflejo = { nav.navigate("games/reflejo") },
+                            onOpenHormiga = { navigateSingleTop("games/hormiga") },
+                            onOpenDilemas = { navigateSingleTop("games/dilemas") },
+                            onOpenReflejo = { navigateSingleTop("games/reflejo") },
                             onBack = { nav.popBackStack() }
                         )
                     }

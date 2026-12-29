@@ -49,35 +49,44 @@ object NativeBridge {
         if (nativeLoaded) nativeClearAlumnoPersonalizacion(matricula)
     }
 
-    fun shouldSync(seccion: String, maxAgeSeconds: Long = 86_400L): Boolean =
-        if (nativeLoaded) nativeShouldSync(seccion, maxAgeSeconds) else true
+    fun shouldSync(
+        matricula: String,
+        seccion: String,
+        maxAgeSeconds: Long = 86_400L,
+        forGuest: Boolean = false
+    ): Boolean =
+        if (nativeLoaded) nativeShouldSync(matricula, seccion, maxAgeSeconds, forGuest) else true
 
-    fun lastSyncEpoch(seccion: String): Long =
-        if (nativeLoaded) nativeLastSyncEpoch(seccion) else 0L
+    fun lastSyncEpoch(
+        matricula: String,
+        seccion: String,
+        forGuest: Boolean = false
+    ): Long =
+        if (nativeLoaded) nativeLastSyncEpoch(matricula, seccion, forGuest) else 0L
 
-    fun ingestDashboardHtml(matriculaHint: String, html: String): Boolean =
-        if (nativeLoaded) nativeIngestDashboardHtml(matriculaHint, html) else false
+    fun ingestDashboardHtml(matriculaHint: String, html: String, forGuest: Boolean = false): Boolean =
+        if (nativeLoaded) nativeIngestDashboardHtml(matriculaHint, html, forGuest) else false
 
-    fun ingestCalificacionesHtml(matricula: String, html: String): Boolean =
-        if (nativeLoaded) nativeIngestCalificacionesHtml(matricula, html) else false
+    fun ingestCalificacionesHtml(matricula: String, html: String, forGuest: Boolean = false): Boolean =
+        if (nativeLoaded) nativeIngestCalificacionesHtml(matricula, html, forGuest) else false
 
-    fun ingestMateriasHtml(matricula: String, html: String): Boolean =
-        if (nativeLoaded) nativeIngestMateriasHtml(matricula, html) else false
+    fun ingestMateriasHtml(matricula: String, html: String, forGuest: Boolean = false): Boolean =
+        if (nativeLoaded) nativeIngestMateriasHtml(matricula, html, forGuest) else false
 
-    fun ingestPagosHtml(matricula: String, html: String): Boolean =
-        if (nativeLoaded) nativeIngestPagosHtml(matricula, html) else false
+    fun ingestPagosHtml(matricula: String, html: String, forGuest: Boolean = false): Boolean =
+        if (nativeLoaded) nativeIngestPagosHtml(matricula, html, forGuest) else false
 
-    fun ingestDocentesHtml(matricula: String, html: String): Boolean =
-        if (nativeLoaded) nativeIngestDocentesHtml(matricula, html) else false
+    fun ingestDocentesHtml(matricula: String, html: String, forGuest: Boolean = false): Boolean =
+        if (nativeLoaded) nativeIngestDocentesHtml(matricula, html, forGuest) else false
 
-    fun ingestEvaluacionHtml(matricula: String, html: String): Boolean =
-        if (nativeLoaded) nativeIngestEvaluacionHtml(matricula, html) else false
+    fun ingestEvaluacionHtml(matricula: String, html: String, forGuest: Boolean = false): Boolean =
+        if (nativeLoaded) nativeIngestEvaluacionHtml(matricula, html, forGuest) else false
 
-    fun ingestSolicitudHtml(matricula: String, tipo: String, html: String): Boolean =
-        if (nativeLoaded) nativeIngestSolicitudHtml(matricula, tipo, html) else false
+    fun ingestSolicitudHtml(matricula: String, tipo: String, html: String, forGuest: Boolean = false): Boolean =
+        if (nativeLoaded) nativeIngestSolicitudHtml(matricula, tipo, html, forGuest) else false
 
-    fun updateFotoPath(matricula: String, localPath: String) {
-        if (nativeLoaded) nativeUpdateFotoPath(matricula, localPath)
+    fun updateFotoPath(matricula: String, localPath: String, forGuest: Boolean = false) {
+        if (nativeLoaded) nativeUpdateFotoPath(matricula, localPath, forGuest)
     }
 
     fun getDashboardJson(matricula: String): String =
@@ -157,16 +166,16 @@ object NativeBridge {
     private external fun nativeGetOwnerDashboardJson(matricula: String): String
     private external fun nativeSetAlumnoPersonalizacion(matricula: String, customNombre: String, customFotoPath: String): Boolean
     private external fun nativeClearAlumnoPersonalizacion(matricula: String)
-    private external fun nativeShouldSync(seccion: String, maxAgeSeconds: Long): Boolean
-    private external fun nativeLastSyncEpoch(seccion: String): Long
-    private external fun nativeIngestDashboardHtml(matriculaHint: String, html: String): Boolean
-    private external fun nativeIngestCalificacionesHtml(matricula: String, html: String): Boolean
-    private external fun nativeIngestMateriasHtml(matricula: String, html: String): Boolean
-    private external fun nativeIngestPagosHtml(matricula: String, html: String): Boolean
-    private external fun nativeIngestDocentesHtml(matricula: String, html: String): Boolean
-    private external fun nativeIngestEvaluacionHtml(matricula: String, html: String): Boolean
-    private external fun nativeIngestSolicitudHtml(matricula: String, tipo: String, html: String): Boolean
-    private external fun nativeUpdateFotoPath(matricula: String, localPath: String)
+    private external fun nativeShouldSync(matricula: String, seccion: String, maxAgeSeconds: Long, forGuest: Boolean): Boolean
+    private external fun nativeLastSyncEpoch(matricula: String, seccion: String, forGuest: Boolean): Long
+    private external fun nativeIngestDashboardHtml(matriculaHint: String, html: String, forGuest: Boolean): Boolean
+    private external fun nativeIngestCalificacionesHtml(matricula: String, html: String, forGuest: Boolean): Boolean
+    private external fun nativeIngestMateriasHtml(matricula: String, html: String, forGuest: Boolean): Boolean
+    private external fun nativeIngestPagosHtml(matricula: String, html: String, forGuest: Boolean): Boolean
+    private external fun nativeIngestDocentesHtml(matricula: String, html: String, forGuest: Boolean): Boolean
+    private external fun nativeIngestEvaluacionHtml(matricula: String, html: String, forGuest: Boolean): Boolean
+    private external fun nativeIngestSolicitudHtml(matricula: String, tipo: String, html: String, forGuest: Boolean): Boolean
+    private external fun nativeUpdateFotoPath(matricula: String, localPath: String, forGuest: Boolean)
     private external fun nativeGetDashboardJson(matricula: String): String
     private external fun nativeGetCalificacionesJson(matricula: String, semestreFilter: Int): String
     private external fun nativeGetMateriasJson(matricula: String): String

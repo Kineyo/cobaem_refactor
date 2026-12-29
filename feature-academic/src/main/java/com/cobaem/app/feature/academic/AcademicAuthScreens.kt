@@ -8,26 +8,35 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.cobaem.app.core.data.AlumnoPerfil
 import com.cobaem.app.core.data.CobaemRepository
+import com.cobaem.app.core.data.DateInputValidator
 import com.cobaem.app.core.designsystem.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
@@ -39,30 +48,35 @@ fun AutoLoginScreen(
     val repo = remember { CobaemRepository.getInstance(context) }
 
     LaunchedEffect(Unit) {
-        if (repo.isGuestSessionActive() || repo.hasSavedSession() || repo.hasOfflineData()) {
+        val shouldEnterDashboard = withContext(Dispatchers.IO) {
+            repo.isGuestSessionActive() || repo.hasSavedSession() || repo.hasOfflineData()
+        }
+        if (shouldEnterDashboard) {
             onGoDashboard()
         } else {
             onGoLogin()
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(CobaemCanvas),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(padding),
+            contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator(color = CobaemWine)
-            Text(
-                text = "Abriendo portal del estudiante...",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = CobaemTextSecondary
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
+            ) {
+                CircularProgressIndicator(color = CobaemGold)
+                Text(
+                    text = "Abriendo portal del estudiante...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = CobaemTextSecondary
+                )
+            }
         }
     }
 }
@@ -75,9 +89,16 @@ fun LoginEstudianteScreen(
     val context = LocalContext.current
     val repo = remember { CobaemRepository.getInstance(context) }
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
 
-    var hasSavedAccount by remember { mutableStateOf(repo.hasSavedSession() || repo.hasOfflineData()) }
-    var ownerPerfil by remember { mutableStateOf(repo.loadOwnerDashboard()) }
+    val diaFocus = remember { FocusRequester() }
+    val mesFocus = remember { FocusRequester() }
+    val anioFocus = remember { FocusRequester() }
+
+    var hasSavedAccount by remember { mutableStateOf(false) }
+    var savedMatricula by remember { mutableStateOf("") }
+    var ownerPerfil by remember { mutableStateOf<AlumnoPerfil?>(null) }
+    var ownerAvatarBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var showForgetDialog by remember { mutableStateOf(false) }
 
     var matricula by remember { mutableStateOf("") }
@@ -90,24 +111,38 @@ fun LoginEstudianteScreen(
     val loading = loadingMode != null
     val fieldColors = cobaemOutlinedTextFieldColors()
 
-    val ownerAvatarBitmap = remember(ownerPerfil.fotoEfectivaPath) {
-        val path = ownerPerfil.fotoEfectivaPath
-        if (path.isNotBlank()) {
-            val f = File(path)
-            if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
-        } else null
+    LaunchedEffect(Unit) {
+        val loaded = withContext(Dispatchers.IO) {
+            val saved = repo.hasSavedSession() || repo.hasOfflineData()
+            val mat = repo.getSavedMatricula().orEmpty()
+            val perfil = if (saved) repo.loadOwnerDashboard() else null
+            val bmp = perfil?.fotoEfectivaPath?.takeIf { it.isNotBlank() }?.let { p ->
+                val f = File(p)
+                if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
+            }
+            Triple(saved, mat, Pair(perfil, bmp))
+        }
+        hasSavedAccount = loaded.first
+        savedMatricula = loaded.second
+        ownerPerfil = loaded.third.first
+        ownerAvatarBitmap = loaded.third.second
     }
 
     fun validateForm(): Boolean {
-        if (matricula.isBlank() || dia.isBlank() || mes.isBlank() || anio.length != 4) {
-            errorMsg = "Completa tu matrícula y fecha de nacimiento (DD-MM-AAAA)."
+        if (matricula.isBlank()) {
+            errorMsg = "Ingresa tu matrícula o número de cuenta."
+            return false
+        }
+        val dateErr = DateInputValidator.validateBirthDate(dia, mes, anio)
+        if (dateErr != null) {
+            errorMsg = dateErr
             return false
         }
         return true
     }
 
     Scaffold(
-        containerColor = CobaemCanvas,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             CobaemTopBar(
                 title = "Acceso Estudiante",
@@ -119,46 +154,42 @@ fun LoginEstudianteScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CobaemCanvas)
+                .background(MaterialTheme.colorScheme.background)
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(CobaemSpacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
         ) {
             InstitutionalHeader(showBanner = false)
 
             if (hasSavedAccount) {
-                // Tarjeta de cuenta titular guardada
-                CobaemBandedCard(
-                    headerTitle = "Cuenta Guardada",
-                    shape = RoundedCornerShape(14.dp),
-                    shadowElevation = 3.dp
-                ) {
+                val perfil = ownerPerfil
+                CobaemBandedCard(headerTitle = "Cuenta Guardada") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(CobaemSurface)
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                            .padding(CobaemSpacing.Sm),
+                        verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
                         ) {
-                            if (ownerAvatarBitmap != null) {
+                            val bmp = ownerAvatarBitmap
+                            if (bmp != null) {
                                 Image(
-                                    bitmap = ownerAvatarBitmap,
+                                    bitmap = bmp,
                                     contentDescription = "Foto de cuenta guardada",
                                     modifier = Modifier
-                                        .size(54.dp)
+                                        .size(56.dp)
                                         .clip(CircleShape)
-                                        .border(2.dp, CobaemWine, CircleShape),
+                                        .border(2.dp, CobaemGold, CircleShape),
                                     contentScale = ContentScale.Crop
                                 )
                             } else {
                                 Box(
                                     modifier = Modifier
-                                        .size(54.dp)
+                                        .size(56.dp)
                                         .clip(CircleShape)
                                         .background(CobaemWine),
                                     contentAlignment = Alignment.Center
@@ -173,30 +204,34 @@ fun LoginEstudianteScreen(
                             }
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Micro)
                             ) {
                                 Text(
-                                    text = ownerPerfil.nombreMostrado.ifBlank { "Estudiante COBAEM" },
+                                    text = perfil?.nombreMostrado?.ifBlank { "Estudiante COBAEM" } ?: "Estudiante COBAEM",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
                                     color = CobaemTextPrimary,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "Matrícula: ${ownerPerfil.matricula.ifBlank { repo.getSavedMatricula().orEmpty() }}",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = "Matrícula: ${perfil?.matricula?.ifBlank { savedMatricula }.orEmpty()}",
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
                                     color = CobaemTextSecondary
                                 )
-                                if (ownerPerfil.semestre.isNotBlank() || ownerPerfil.grupoActual.isNotBlank()) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        if (ownerPerfil.semestre.isNotBlank()) {
-                                            CobaemStatusPill(text = "Sem ${ownerPerfil.semestre}")
-                                        }
-                                        if (ownerPerfil.grupoActual.isNotBlank()) {
+                                if (perfil != null && (perfil.semestre.isNotBlank() || perfil.grupoActual.isNotBlank())) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(CobaemSpacing.Xs)) {
+                                        if (perfil.semestre.isNotBlank()) {
                                             CobaemStatusPill(
-                                                text = ownerPerfil.grupoActual,
-                                                containerColor = CobaemSurfaceSubtle,
+                                                text = "Sem ${perfil.semestre}",
+                                                containerColor = CobaemGoldSoft,
+                                                contentColor = CobaemGold,
+                                                borderColor = CobaemGradeYellowBorder
+                                            )
+                                        }
+                                        if (perfil.grupoActual.isNotBlank()) {
+                                            CobaemStatusPill(
+                                                text = perfil.grupoActual,
+                                                containerColor = CobaemSurface,
                                                 contentColor = CobaemTextSecondary
                                             )
                                         }
@@ -207,83 +242,81 @@ fun LoginEstudianteScreen(
 
                         Button(
                             onClick = {
-                                repo.resumeOwnerSession()
-                                onLoginSuccess()
+                                if (loading) return@Button
+                                loadingMode = "resume"
+                                scope.launch {
+                                    repo.resumeOwnerSession()
+                                    loadingMode = null
+                                    onLoginSuccess()
+                                }
                             },
                             enabled = !loading,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = CobaemWine,
-                                contentColor = CobaemOnWine,
-                                disabledContainerColor = CobaemSurfaceSubtle,
-                                disabledContentColor = CobaemTextMuted
-                            ),
+                            shape = MaterialTheme.shapes.medium,
+                            colors = cobaemPrimaryButtonColors(),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .height(CobaemSpacing.TouchTarget)
                         ) {
-                            Icon(Icons.Rounded.Login, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Volver a iniciar sesión en esta cuenta", fontWeight = FontWeight.SemiBold)
+                            Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null)
+                            Spacer(Modifier.width(CobaemSpacing.Xs))
+                            Text("Entrar a esta cuenta")
                         }
 
                         OutlinedButton(
                             onClick = { showForgetDialog = true },
                             enabled = !loading,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, CobaemBorder),
+                            shape = MaterialTheme.shapes.medium,
+                            border = BorderStroke(1.dp, CobaemGradeFailBorder),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = CobaemSurface,
+                                containerColor = CobaemGradeFailSoft,
                                 contentColor = CobaemGradeFail
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(44.dp)
+                                .height(CobaemSpacing.TouchTarget)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
-                            Spacer(Modifier.width(8.dp))
-                            Text("Olvidar cuenta guardada", fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(CobaemSpacing.Xs))
+                            Text("Olvidar cuenta guardada")
                         }
                     }
                 }
             }
 
-            // Formulario de inicio de sesión o Modo Invitado
             CobaemBandedCard(
                 headerTitle = if (hasSavedAccount) "Modo Invitado" else "Acceso SIADES",
-                headerColor = if (hasSavedAccount) CobaemCharcoal else CobaemWine,
-                shape = RoundedCornerShape(14.dp),
-                shadowElevation = 3.dp
+                headerColor = if (hasSavedAccount) CobaemCharcoal else CobaemWine
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(CobaemSurface)
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .padding(CobaemSpacing.Sm),
+                    verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
                 ) {
-                    Text(
-                        text = if (hasSavedAccount) {
-                            "Consultar otra cuenta sin guardarla"
-                        } else {
-                            "Ingresa con tus datos escolares"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = CobaemTextPrimary
-                    )
-                    Text(
-                        text = if (hasSavedAccount) {
-                            "Entra con los datos de otro alumno usando una base temporal en memoria. No se guardan credenciales ni se modifica la cuenta titular."
-                        } else {
-                            "Tus credenciales y sesión se cifran localmente con Android Keystore para consultar tus datos offline, o usa Modo Invitado para una consulta temporal."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = CobaemTextSecondary
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Micro)) {
+                        Text(
+                            text = if (hasSavedAccount) {
+                                "Consultar otra cuenta sin guardarla"
+                            } else {
+                                "Ingresa con tus datos escolares"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = CobaemTextPrimary
+                        )
+                        Text(
+                            text = if (hasSavedAccount) {
+                                "Usa una base temporal en memoria. No se guardan credenciales ni se modifica la cuenta titular."
+                            } else {
+                                "Tus credenciales y sesión se cifran localmente con Android Keystore para consultar tus datos offline, o usa Modo Invitado."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CobaemTextSecondary
+                        )
+                    }
 
                     OutlinedTextField(
                         value = matricula,
@@ -291,55 +324,99 @@ fun LoginEstudianteScreen(
                         label = { Text("Matrícula / No. de Cuenta") },
                         leadingIcon = { Icon(Icons.Rounded.Badge, contentDescription = null) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { diaFocus.requestFocus() }
+                        ),
                         colors = fieldColors,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Text(
-                        text = "Fecha de nacimiento (contraseña SIADES)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = CobaemTextSecondary
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Xs)) {
+                        Text(
+                            text = "Fecha de nacimiento (contraseña SIADES)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = CobaemTextSecondary
+                        )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = dia,
-                            onValueChange = { if (it.length <= 2) dia = it.filter { ch -> ch.isDigit() } },
-                            label = { Text("Día") },
-                            placeholder = { Text("DD") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = fieldColors,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = mes,
-                            onValueChange = { if (it.length <= 2) mes = it.filter { ch -> ch.isDigit() } },
-                            label = { Text("Mes") },
-                            placeholder = { Text("MM") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = fieldColors,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = anio,
-                            onValueChange = { if (it.length <= 4) anio = it.filter { ch -> ch.isDigit() } },
-                            label = { Text("Año") },
-                            placeholder = { Text("AAAA") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = fieldColors,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1.3f)
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(CobaemSpacing.Xs)
+                        ) {
+                            OutlinedTextField(
+                                value = dia,
+                                onValueChange = {
+                                    val digits = it.filter { ch -> ch.isDigit() }
+                                    if (digits.length <= 2) {
+                                        dia = digits
+                                        if (digits.length == 2) mesFocus.requestFocus()
+                                    }
+                                },
+                                label = { Text("DD") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Next
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { mesFocus.requestFocus() }
+                                ),
+                                colors = fieldColors,
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(diaFocus)
+                            )
+                            OutlinedTextField(
+                                value = mes,
+                                onValueChange = {
+                                    val digits = it.filter { ch -> ch.isDigit() }
+                                    if (digits.length <= 2) {
+                                        mes = digits
+                                        if (digits.length == 2) anioFocus.requestFocus()
+                                    }
+                                },
+                                label = { Text("MM") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Next
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { anioFocus.requestFocus() }
+                                ),
+                                colors = fieldColors,
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(mesFocus)
+                            )
+                            OutlinedTextField(
+                                value = anio,
+                                onValueChange = {
+                                    val digits = it.filter { ch -> ch.isDigit() }
+                                    if (digits.length <= 4) anio = digits
+                                },
+                                label = { Text("AAAA") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = { focusManager.clearFocus() }
+                                ),
+                                colors = fieldColors,
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier
+                                    .weight(1.3f)
+                                    .focusRequester(anioFocus)
+                            )
+                        }
                     }
 
                     if (!errorMsg.isNullOrBlank()) {
@@ -352,6 +429,7 @@ fun LoginEstudianteScreen(
                     if (!hasSavedAccount) {
                         Button(
                             onClick = {
+                                focusManager.clearFocus()
                                 if (!validateForm()) return@Button
                                 errorMsg = null
                                 loadingMode = "owner"
@@ -366,16 +444,11 @@ fun LoginEstudianteScreen(
                                 }
                             },
                             enabled = !loading,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = CobaemWine,
-                                contentColor = CobaemOnWine,
-                                disabledContainerColor = CobaemSurfaceSubtle,
-                                disabledContentColor = CobaemTextMuted
-                            ),
+                            shape = MaterialTheme.shapes.medium,
+                            colors = cobaemPrimaryButtonColors(),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .height(CobaemSpacing.TouchTarget)
                         ) {
                             if (loadingMode == "owner") {
                                 CircularProgressIndicator(
@@ -383,17 +456,18 @@ fun LoginEstudianteScreen(
                                     strokeWidth = 2.dp,
                                     color = CobaemOnWine
                                 )
-                                Spacer(Modifier.width(10.dp))
-                                Text("Sincronizando base de datos...")
+                                Spacer(Modifier.width(CobaemSpacing.Xs))
+                                Text("Validando perfil SIADES...")
                             } else {
-                                Icon(Icons.Rounded.Login, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Iniciar Sesión", fontWeight = FontWeight.SemiBold)
+                                Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null)
+                                Spacer(Modifier.width(CobaemSpacing.Xs))
+                                Text("Iniciar Sesión")
                             }
                         }
 
                         OutlinedButton(
                             onClick = {
+                                focusManager.clearFocus()
                                 if (!validateForm()) return@OutlinedButton
                                 errorMsg = null
                                 loadingMode = "guest"
@@ -409,33 +483,34 @@ fun LoginEstudianteScreen(
                                 }
                             },
                             enabled = !loading,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, CobaemCharcoal),
+                            shape = MaterialTheme.shapes.medium,
+                            border = BorderStroke(1.dp, CobaemBorderStrong),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = CobaemSurface,
-                                contentColor = CobaemCharcoal
+                                contentColor = CobaemTextPrimary
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .height(CobaemSpacing.TouchTarget)
                         ) {
                             if (loadingMode == "guest") {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(20.dp),
                                     strokeWidth = 2.dp,
-                                    color = CobaemCharcoal
+                                    color = CobaemGold
                                 )
-                                Spacer(Modifier.width(10.dp))
+                                Spacer(Modifier.width(CobaemSpacing.Xs))
                                 Text("Consultando invitado...")
                             } else {
                                 Icon(Icons.Rounded.PersonOutline, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Entrar en Modo Invitado (sin guardar)", fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.width(CobaemSpacing.Xs))
+                                Text("Modo Invitado (sin guardar)")
                             }
                         }
                     } else {
                         Button(
                             onClick = {
+                                focusManager.clearFocus()
                                 if (!validateForm()) return@Button
                                 errorMsg = null
                                 loadingMode = "guest"
@@ -451,7 +526,7 @@ fun LoginEstudianteScreen(
                                 }
                             },
                             enabled = !loading,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.medium,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = CobaemCharcoal,
                                 contentColor = CobaemOnWine,
@@ -460,7 +535,7 @@ fun LoginEstudianteScreen(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .height(CobaemSpacing.TouchTarget)
                         ) {
                             if (loadingMode == "guest") {
                                 CircularProgressIndicator(
@@ -468,12 +543,12 @@ fun LoginEstudianteScreen(
                                     strokeWidth = 2.dp,
                                     color = CobaemOnWine
                                 )
-                                Spacer(Modifier.width(10.dp))
+                                Spacer(Modifier.width(CobaemSpacing.Xs))
                                 Text("Consultando datos temporales...")
                             } else {
                                 Icon(Icons.Rounded.PersonOutline, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Entrar en Modo Invitado", fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.width(CobaemSpacing.Xs))
+                                Text("Entrar en Modo Invitado")
                             }
                         }
                     }
@@ -485,13 +560,15 @@ fun LoginEstudianteScreen(
     if (showForgetDialog) {
         AlertDialog(
             onDismissRequest = { showForgetDialog = false },
-            containerColor = CobaemSurface,
+            containerColor = CobaemSurfaceOverlay,
             titleContentColor = CobaemTextPrimary,
             textContentColor = CobaemTextSecondary,
-            title = { Text("Olvidar cuenta guardada", fontWeight = FontWeight.Bold) },
+            shape = MaterialTheme.shapes.extraLarge,
+            title = { Text("Olvidar cuenta guardada", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(
-                    "Se eliminarán las credenciales cifradas y el caché offline de la cuenta titular en este dispositivo. Tendrás que ingresar matrícula y fecha de nacimiento para volver a entrar."
+                    "Se eliminarán las credenciales cifradas, la personalización y el caché offline de la cuenta titular en este dispositivo.",
+                    style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
@@ -501,23 +578,28 @@ fun LoginEstudianteScreen(
                         scope.launch {
                             repo.forgetOwnerAccount()
                             hasSavedAccount = false
-                            ownerPerfil = repo.loadOwnerDashboard()
+                            ownerPerfil = null
+                            ownerAvatarBitmap = null
+                            savedMatricula = ""
                             errorMsg = null
                         }
                     },
+                    shape = MaterialTheme.shapes.medium,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = CobaemGradeFail,
-                        contentColor = CobaemOnWine
+                        containerColor = CobaemGradeFailSoft,
+                        contentColor = CobaemGradeFail
                     ),
-                    shape = RoundedCornerShape(8.dp)
+                    border = BorderStroke(1.dp, CobaemGradeFailBorder),
+                    modifier = Modifier.heightIn(min = CobaemSpacing.TouchTarget)
                 ) {
-                    Text("Olvidar cuenta", fontWeight = FontWeight.SemiBold)
+                    Text("Olvidar cuenta")
                 }
             },
             dismissButton = {
                 TextButton(
                     onClick = { showForgetDialog = false },
-                    colors = ButtonDefaults.textButtonColors(contentColor = CobaemTextPrimary)
+                    colors = ButtonDefaults.textButtonColors(contentColor = CobaemTextPrimary),
+                    modifier = Modifier.heightIn(min = CobaemSpacing.TouchTarget)
                 ) {
                     Text("Cancelar")
                 }

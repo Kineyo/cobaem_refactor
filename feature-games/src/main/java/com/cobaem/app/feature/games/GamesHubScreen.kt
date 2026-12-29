@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -13,16 +12,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.cobaem.app.core.designsystem.*
 import com.cobaem.app.core.native.NativeBridge
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun GamesHubScreen(
@@ -31,12 +30,25 @@ fun GamesHubScreen(
     onOpenReflejo: () -> Unit,
     onBack: () -> Unit
 ) {
-    val hormigaBest = remember { NativeBridge.getHighScore("hormiga_run") }
-    val dilemasBest = remember { NativeBridge.getHighScore("dilemas") }
-    val reflejoBest = remember { NativeBridge.getHighScore("reflejo_2p") }
+    var hormigaBest by remember { mutableIntStateOf(0) }
+    var dilemasBest by remember { mutableIntStateOf(0) }
+    var reflejoBest by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        val scores = withContext(Dispatchers.IO) {
+            Triple(
+                NativeBridge.getHighScore("hormiga_run"),
+                NativeBridge.getHighScore("dilemas"),
+                NativeBridge.getHighScore("reflejo_2p")
+            )
+        }
+        hormigaBest = scores.first
+        dilemasBest = scores.second
+        reflejoBest = scores.third
+    }
 
     Scaffold(
-        containerColor = CobaemCanvas,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             CobaemTopBar(
                 title = "Juegos",
@@ -48,46 +60,36 @@ fun GamesHubScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CobaemCanvas)
+                .background(MaterialTheme.colorScheme.background)
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(CobaemSpacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
         ) {
-            CobaemBandedCard(
-                headerTitle = "Minijuegos COBAEM",
-                shape = RoundedCornerShape(14.dp),
-                shadowElevation = 2.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(CobaemSurface)
-                ) {
-                    GameRow(
-                        title = "Hormiga Run",
-                        desc = "Salto variable y velocidad progresiva.",
-                        recordLabel = if (hormigaBest > 0) "Récord: $hormigaBest pts" else "Sin récord aún",
-                        icon = Icons.Rounded.BugReport,
-                        onClick = onOpenHormiga
-                    )
-                    HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
-                    GameRow(
-                        title = "Dilemas en 10 Segundos",
-                        desc = "Valores: Empatía, Justicia y Bienestar.",
-                        recordLabel = if (dilemasBest > 0) "Partidas: $dilemasBest" else "Modo educativo",
-                        icon = Icons.Rounded.Balance,
-                        onClick = onOpenDilemas
-                    )
-                    HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
-                    GameRow(
-                        title = "Reflejo Matemático / Lógico (2P)",
-                        desc = "Pantalla partida: cálculo, comparación y Stroop.",
-                        recordLabel = if (reflejoBest > 0) "Partidas: $reflejoBest" else "Primero en llegar a 10",
-                        icon = Icons.Rounded.Calculate,
-                        onClick = onOpenReflejo
-                    )
-                }
+            CobaemBandedCard(headerTitle = "Minijuegos COBAEM") {
+                GameRow(
+                    title = "Hormiga Run",
+                    desc = "Salto variable y velocidad progresiva.",
+                    recordLabel = if (hormigaBest > 0) "Récord: $hormigaBest pts" else "Sin récord aún",
+                    icon = Icons.Rounded.BugReport,
+                    onClick = onOpenHormiga
+                )
+                HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
+                GameRow(
+                    title = "Dilemas en 10 Segundos",
+                    desc = "Valores: Empatía, Justicia y Bienestar.",
+                    recordLabel = if (dilemasBest > 0) "Partidas: $dilemasBest" else "Modo educativo",
+                    icon = Icons.Rounded.Balance,
+                    onClick = onOpenDilemas
+                )
+                HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
+                GameRow(
+                    title = "Reflejo Matemático / Lógico (2P)",
+                    desc = "Pantalla partida: cálculo, comparación y Stroop.",
+                    recordLabel = if (reflejoBest > 0) "Partidas: $reflejoBest" else "Primero en llegar a 10",
+                    icon = Icons.Rounded.Calculate,
+                    onClick = onOpenReflejo
+                )
             }
         }
     }
@@ -105,14 +107,14 @@ private fun GameRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(CobaemSpacing.Sm),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+        horizontalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
     ) {
         Box(
             modifier = Modifier
-                .size(46.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(CobaemSpacing.TouchTarget)
+                .clip(MaterialTheme.shapes.medium)
                 .background(CobaemWine),
             contentAlignment = Alignment.Center
         ) {
@@ -125,12 +127,11 @@ private fun GameRow(
         }
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Micro)
         ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
                 color = CobaemTextPrimary
             )
             Text(
@@ -138,16 +139,18 @@ private fun GameRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = CobaemTextSecondary
             )
+            Spacer(Modifier.height(2.dp))
             CobaemStatusPill(
                 text = recordLabel,
-                containerColor = CobaemSurfaceSubtle,
-                contentColor = CobaemWine
+                containerColor = CobaemGoldSoft,
+                contentColor = CobaemGold,
+                borderColor = CobaemGradeYellowBorder
             )
         }
         Icon(
             imageVector = Icons.Rounded.ChevronRight,
             contentDescription = null,
-            tint = CobaemTextMuted
+            tint = CobaemGold
         )
     }
 }

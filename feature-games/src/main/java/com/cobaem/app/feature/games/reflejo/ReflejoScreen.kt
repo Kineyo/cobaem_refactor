@@ -4,18 +4,21 @@ import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.cobaem.app.core.designsystem.*
 import com.cobaem.app.core.native.NativeBridge
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlin.random.Random
 
@@ -55,6 +58,7 @@ fun ReflejoScreen(onBack: () -> Unit) {
     var p1Locked by remember { mutableStateOf(false) }
     var p2Locked by remember { mutableStateOf(false) }
     var matchRecorded by remember { mutableStateOf(false) }
+    var showPauseDialog by remember { mutableStateOf(false) }
 
     val challenge = remember(seed) { newChallenge(seed, maxOf(p1Score, p2Score)) }
     val winner = when {
@@ -66,8 +70,10 @@ fun ReflejoScreen(onBack: () -> Unit) {
     LaunchedEffect(winner) {
         if (winner != null && !matchRecorded) {
             matchRecorded = true
-            val plays = NativeBridge.getHighScore("reflejo_2p") + 1
-            NativeBridge.submitScore("reflejo_2p", plays, "{\"lastWinner\":\"$winner\"}")
+            withContext(Dispatchers.IO) {
+                val plays = NativeBridge.getHighScore("reflejo_2p") + 1
+                NativeBridge.submitScore("reflejo_2p", plays, "{\"lastWinner\":\"$winner\"}")
+            }
         }
     }
 
@@ -79,7 +85,7 @@ fun ReflejoScreen(onBack: () -> Unit) {
     }
 
     fun answer(player: Int, value: String) {
-        if (winner != null) return
+        if (winner != null || showPauseDialog) return
         if (player == 1 && p1Locked) return
         if (player == 2 && p2Locked) return
         if (value == challenge.correct) {
@@ -97,40 +103,125 @@ fun ReflejoScreen(onBack: () -> Unit) {
         p1Locked = false
         p2Locked = false
         matchRecorded = false
+        showPauseDialog = false
         seed = Random.nextInt(1, 100000)
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        PlayerHalf(
-            label = "Jugador 2",
-            score = p2Score,
-            locked = p2Locked,
-            winner = winner,
-            challenge = challenge,
-            bgColor = CobaemCharcoal,
-            panelColor = CobaemCharcoalDark,
-            mutedColor = CobaemCharcoalMuted,
-            rotated = true,
-            onAnswer = { answer(2, it) },
-            onReset = ::reset,
-            modifier = Modifier.weight(1f)
-        )
-        HorizontalDivider(thickness = 3.dp, color = CobaemSurface)
-        PlayerHalf(
-            label = "Jugador 1",
-            score = p1Score,
-            locked = p1Locked,
-            winner = winner,
-            challenge = challenge,
-            bgColor = CobaemWine,
-            panelColor = CobaemWineDark,
-            mutedColor = CobaemOnWineMuted,
-            rotated = false,
-            onAnswer = { answer(1, it) },
-            onReset = ::reset,
-            onBack = onBack,
-            modifier = Modifier.weight(1f)
-        )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CobaemCanvas)
+            .systemBarsPadding()
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            PlayerHalf(
+                label = "Jugador 2",
+                score = p2Score,
+                locked = p2Locked,
+                winner = winner,
+                challenge = challenge,
+                bgColor = CobaemCharcoal,
+                panelColor = CobaemCharcoalDark,
+                mutedColor = CobaemCharcoalMuted,
+                rotated = true,
+                onAnswer = { answer(2, it) },
+                onReset = ::reset,
+                modifier = Modifier.weight(1f)
+            )
+            HorizontalDivider(thickness = 4.dp, color = CobaemGold)
+            PlayerHalf(
+                label = "Jugador 1",
+                score = p1Score,
+                locked = p1Locked,
+                winner = winner,
+                challenge = challenge,
+                bgColor = CobaemWine,
+                panelColor = CobaemWineDark,
+                mutedColor = CobaemOnWineMuted,
+                rotated = false,
+                onAnswer = { answer(1, it) },
+                onReset = ::reset,
+                onBack = onBack,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // Botón discreto de pausa / salir en la franja divisoria central (48dp touch target)
+        Surface(
+            onClick = { showPauseDialog = true },
+            shape = MaterialTheme.shapes.large,
+            color = CobaemSurfaceOverlay,
+            border = BorderStroke(2.dp, CobaemGold),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(CobaemSpacing.TouchTarget)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.Pause,
+                    contentDescription = "Pausar o salir",
+                    tint = CobaemGold,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+    }
+
+    if (showPauseDialog) {
+        Dialog(onDismissRequest = { showPauseDialog = false }) {
+            CobaemDialogSurface {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(CobaemSpacing.Md),
+                    verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
+                ) {
+                    Text(
+                        text = "Partida en pausa",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = CobaemTextPrimary
+                    )
+                    Text(
+                        text = "Jugador 1: $p1Score  |  Jugador 2: $p2Score",
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
+                        color = CobaemGold
+                    )
+                    Button(
+                        onClick = { showPauseDialog = false },
+                        shape = MaterialTheme.shapes.medium,
+                        colors = cobaemPrimaryButtonColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(CobaemSpacing.TouchTarget)
+                    ) {
+                        Text("Continuar")
+                    }
+                    OutlinedButton(
+                        onClick = ::reset,
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, CobaemGold),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = CobaemSurface,
+                            contentColor = CobaemGold
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(CobaemSpacing.TouchTarget)
+                    ) {
+                        Text("Reiniciar")
+                    }
+                    TextButton(
+                        onClick = onBack,
+                        colors = ButtonDefaults.textButtonColors(contentColor = CobaemTextSecondary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = CobaemSpacing.TouchTarget)
+                    ) {
+                        Text("Salir del juego")
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -151,9 +242,9 @@ private fun PlayerHalf(
     onBack: (() -> Unit)? = null
 ) {
     val modeLabel = when (challenge.tipo) {
-        "mayor" -> "COMPARACIÓN"
-        "stroop" -> "STROOP"
-        else -> "CÁLCULO"
+        "mayor" -> "Comparación"
+        "stroop" -> "Stroop"
+        else -> "Cálculo"
     }
     val activeBg = if (locked) CobaemLockedSurface else bgColor
 
@@ -162,44 +253,53 @@ private fun PlayerHalf(
             .fillMaxWidth()
             .background(activeBg)
             .graphicsLayer { rotationZ = if (rotated) 180f else 0f }
-            .padding(20.dp),
+            .padding(CobaemSpacing.Md),
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm),
+            modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = "$label · $score / 10",
+                text = "$label  $score / 10",
                 color = CobaemOnWine,
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium.tabular()
             )
             if (winner != null) {
                 Text(
                     text = "Ganó: $winner",
-                    color = CobaemOnWine,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
+                    color = CobaemGold,
+                    style = MaterialTheme.typography.headlineMedium
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm),
+                    modifier = Modifier.fillMaxWidth(0.85f)
+                ) {
                     Button(
                         onClick = onReset,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MaterialTheme.shapes.medium,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = CobaemSurface,
+                            containerColor = CobaemLogoPlate,
                             contentColor = bgColor
-                        )
-                    ) { Text("Reiniciar", fontWeight = FontWeight.Bold) }
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(CobaemSpacing.TouchTarget)
+                    ) { Text("Reiniciar") }
                     if (onBack != null) {
                         OutlinedButton(
                             onClick = onBack,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.medium,
                             border = BorderStroke(1.dp, CobaemOnWine),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = panelColor,
                                 contentColor = CobaemOnWine
-                            )
-                        ) { Text("Salir", fontWeight = FontWeight.SemiBold) }
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(CobaemSpacing.TouchTarget)
+                        ) { Text("Salir") }
                     }
                 }
             } else {
@@ -210,19 +310,22 @@ private fun PlayerHalf(
                 )
                 val promptBoxColor = when {
                     locked -> CobaemLockedSurface
-                    challenge.tipo == "stroop" -> CobaemSurface
+                    challenge.tipo == "stroop" -> CobaemLogoPlate
                     else -> panelColor
                 }
                 Surface(
                     color = promptBoxColor,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, CobaemBorderStrong)
                 ) {
                     Text(
                         text = if (locked) "Bloqueado 1s" else challenge.prompt,
                         color = if (locked) CobaemOnWine else challenge.inkColor,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                        style = MaterialTheme.typography.headlineSmall.tabular(),
+                        modifier = Modifier.padding(
+                            horizontal = CobaemSpacing.Md,
+                            vertical = CobaemSpacing.Xs
+                        )
                     )
                 }
                 if (challenge.hint.isNotBlank() && !locked) {
@@ -232,26 +335,28 @@ private fun PlayerHalf(
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm),
+                    modifier = Modifier.fillMaxWidth(0.9f)
+                ) {
                     challenge.options.forEach { opt ->
                         Button(
                             onClick = { onAnswer(opt) },
                             enabled = !locked,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.medium,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = CobaemSurface,
+                                containerColor = CobaemLogoPlate,
                                 contentColor = bgColor,
                                 disabledContainerColor = CobaemSurfaceSubtle,
                                 disabledContentColor = CobaemTextMuted
                             ),
                             modifier = Modifier
-                                .widthIn(min = 112.dp)
-                                .height(48.dp)
+                                .weight(1f)
+                                .height(CobaemSpacing.TouchTarget)
                         ) {
                             Text(
                                 text = opt,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.titleMedium.tabular()
                             )
                         }
                     }

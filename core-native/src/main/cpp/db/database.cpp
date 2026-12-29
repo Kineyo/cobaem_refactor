@@ -106,7 +106,35 @@ bool OfflineDatabase::exec_sql(const char* sql) {
     return rc == SQLITE_OK;
 }
 
+bool OfflineDatabase::table_has_column(const char* table_name, const char* col_name) {
+    if (!db_) return false;
+    std::string sql = std::string("PRAGMA table_info(") + table_name + ");";
+    sqlite3_stmt* stmt = nullptr;
+    bool found = false;
+    if (sqlite3_prepare_v2(db_, sql.c_str(), -1, &stmt, nullptr) == SQLITE_OK) {
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            if (col_text(stmt, 1) == col_name) {
+                found = true;
+                break;
+            }
+        }
+        sqlite3_finalize(stmt);
+    }
+    return found;
+}
+
 bool OfflineDatabase::create_schema() {
+    int user_version = 0;
+    {
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db_, "PRAGMA user_version;", -1, &stmt, nullptr) == SQLITE_OK) {
+            if (sqlite3_step(stmt) == SQLITE_ROW) {
+                user_version = sqlite3_column_int(stmt, 0);
+            }
+            sqlite3_finalize(stmt);
+        }
+    }
+
     const char* schema = R"SQL(
         CREATE TABLE IF NOT EXISTS alumno_perfil (
             matricula TEXT PRIMARY KEY,
@@ -184,15 +212,18 @@ bool OfflineDatabase::create_schema() {
             mensaje TEXT,
             manual_url TEXT,
             action_endpoint TEXT,
+            items_json TEXT NOT NULL DEFAULT '[]',
             updated_at INTEGER NOT NULL,
             PRIMARY KEY (seccion, matricula)
         );
 
         CREATE TABLE IF NOT EXISTS sync_meta (
-            seccion TEXT PRIMARY KEY,
+            matricula TEXT NOT NULL,
+            seccion TEXT NOT NULL,
             last_sync_epoch INTEGER NOT NULL,
             content_hash TEXT NOT NULL,
-            last_status TEXT
+            last_status TEXT,
+            PRIMARY KEY (matricula, seccion)
         );
 
         CREATE TABLE IF NOT EXISTS alumno_personalizacion (
@@ -209,16 +240,46 @@ bool OfflineDatabase::create_schema() {
             updated_at INTEGER NOT NULL
         );
     )SQL";
-    return exec_sql(schema);
+    if (!exec_sql(schema)) return false;
+
+    if (user_version < 2) {
+        exec_sql("BEGIN TRANSACTION;");
+        bool ok = true;
+        if (!table_has_column("seccion_estado", "items_json")) {
+            ok = ok && exec_sql("ALTER TABLE seccion_estado ADD COLUMN items_json TEXT NOT NULL DEFAULT '[]';");
+        }
+        if (!table_has_column("sync_meta", "matricula")) {
+            ok = ok && exec_sql("DROP TABLE sync_meta;");
+            ok = ok && exec_sql(R"SQL(
+                CREATE TABLE sync_meta (
+                    matricula TEXT NOT NULL,
+                    seccion TEXT NOT NULL,
+                    last_sync_epoch INTEGER NOT NULL,
+                    content_hash TEXT NOT NULL,
+                    last_status TEXT,
+                    PRIMARY KEY (matricula, seccion)
+                );
+            )SQL");
+        }
+        ok = ok && exec_sql("PRAGMA user_version = 2;");
+        if (ok) {
+            exec_sql("COMMIT;");
+        } else {
+            exec_sql("ROLLBACK;");
+            return false;
+        }
+    }
+    return true;
 }
 
-std::string OfflineDatabase::get_stored_hash(const std::string& seccion) {
+std::string OfflineDatabase::get_stored_hash(const std::string& matricula, const std::string& seccion) {
     if (!db_) return "";
     sqlite3_stmt* stmt = nullptr;
-    const char* sql = "SELECT content_hash FROM sync_meta WHERE seccion = ?;";
+    const char* sql = "SELECT content_hash FROM sync_meta WHERE matricula = ? AND seccion = ?;";
     std::string hash;
     if (sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr) == SQLITE_OK) {
-        bind_text(stmt, 1, seccion);
+        bind_text(stmt, 1, matricula);
+        bind_text(stmt, 2, seccion);
         if (sqlite3_step(stmt) == SQLITE_ROW) {
             hash = col_text(stmt, 0);
         }
@@ -228,37 +289,55 @@ std::string OfflineDatabase::get_stored_hash(const std::string& seccion) {
 }
 
 void OfflineDatabase::upsert_sync_meta(
+    const std::string& matricula,
     const std::string& seccion,
     const std::string& hash,
-    const std::string& status
+    const std::string& status,
+    bool update_epoch
 ) {
-    if (!db_) return;
+    if (!db_ || matricula.empty()) return;
+    int64_t epoch = update_epoch ? now_epoch() : 0;
     sqlite3_stmt* stmt = nullptr;
-    const char* sql = R"SQL(
-        INSERT INTO sync_meta(seccion, last_sync_epoch, content_hash, last_status)
-        VALUES(?, ?, ?, ?)
-        ON CONFLICT(seccion) DO UPDATE SET
-            last_sync_epoch = excluded.last_sync_epoch,
-            content_hash = excluded.content_hash,
-            last_status = excluded.last_status;
-    )SQL";
+    const char* sql = update_epoch
+        ? R"SQL(
+            INSERT INTO sync_meta(matricula, seccion, last_sync_epoch, content_hash, last_status)
+            VALUES(?, ?, ?, ?, ?)
+            ON CONFLICT(matricula, seccion) DO UPDATE SET
+                last_sync_epoch = excluded.last_sync_epoch,
+                content_hash = excluded.content_hash,
+                last_status = excluded.last_status;
+        )SQL"
+        : R"SQL(
+            INSERT INTO sync_meta(matricula, seccion, last_sync_epoch, content_hash, last_status)
+            VALUES(?, ?, 0, ?, ?)
+            ON CONFLICT(matricula, seccion) DO UPDATE SET
+                content_hash = excluded.content_hash,
+                last_status = excluded.last_status;
+        )SQL";
     if (sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr) == SQLITE_OK) {
-        bind_text(stmt, 1, seccion);
-        sqlite3_bind_int64(stmt, 2, now_epoch());
-        bind_text(stmt, 3, hash);
-        bind_text(stmt, 4, status);
+        bind_text(stmt, 1, matricula);
+        bind_text(stmt, 2, seccion);
+        if (update_epoch) {
+            sqlite3_bind_int64(stmt, 3, epoch);
+            bind_text(stmt, 4, hash);
+            bind_text(stmt, 5, status);
+        } else {
+            bind_text(stmt, 3, hash);
+            bind_text(stmt, 4, status);
+        }
         sqlite3_step(stmt);
         sqlite3_finalize(stmt);
     }
 }
 
-int64_t OfflineDatabase::last_sync_epoch(const std::string& seccion) {
+int64_t OfflineDatabase::last_sync_epoch(const std::string& matricula, const std::string& seccion) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!db_) return 0;
+    if (!db_ || matricula.empty()) return 0;
     sqlite3_stmt* stmt = nullptr;
     int64_t epoch = 0;
-    if (sqlite3_prepare_v2(db_, "SELECT last_sync_epoch FROM sync_meta WHERE seccion = ?;", -1, &stmt, nullptr) == SQLITE_OK) {
-        bind_text(stmt, 1, seccion);
+    if (sqlite3_prepare_v2(db_, "SELECT last_sync_epoch FROM sync_meta WHERE matricula = ? AND seccion = ?;", -1, &stmt, nullptr) == SQLITE_OK) {
+        bind_text(stmt, 1, matricula);
+        bind_text(stmt, 2, seccion);
         if (sqlite3_step(stmt) == SQLITE_ROW) {
             epoch = sqlite3_column_int64(stmt, 0);
         }
@@ -267,28 +346,67 @@ int64_t OfflineDatabase::last_sync_epoch(const std::string& seccion) {
     return epoch;
 }
 
-bool OfflineDatabase::should_sync(const std::string& seccion, int64_t max_age_seconds) {
-    int64_t last = last_sync_epoch(seccion);
+bool OfflineDatabase::should_sync(const std::string& matricula, const std::string& seccion, int64_t max_age_seconds) {
+    int64_t last = last_sync_epoch(matricula, seccion);
     if (last <= 0) return true;
     return (now_epoch() - last) >= max_age_seconds;
 }
 
-bool OfflineDatabase::ingest_dashboard_html(const std::string& matricula_hint, const std::string& html) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!db_ || html.empty()) return false;
+namespace {
 
+bool is_error_or_login_html(const std::string& html) {
+    std::string lower = cobaem::parsers::to_lower_ascii(html);
+    return (lower.find("al_matricula") != std::string::npos && lower.find("contrasena") != std::string::npos)
+        || lower.find("404 page not found") != std::string::npos
+        || lower.find("500 internal server error") != std::string::npos
+        || lower.find("a database error occurred") != std::string::npos;
+}
+
+bool has_valid_empty_marker(const std::string& html, const char* section_keyword) {
+    if (is_error_or_login_html(html)) return false;
+    std::string lower = cobaem::parsers::to_lower_ascii(html);
+    return lower.find("<table") != std::string::npos
+        || lower.find("contact-box") != std::string::npos
+        || lower.find("no hay") != std::string::npos
+        || lower.find("no se encontr") != std::string::npos
+        || lower.find("sin registro") != std::string::npos
+        || lower.find("0 registro") != std::string::npos
+        || lower.find("ningun") != std::string::npos
+        || lower.find(section_keyword) != std::string::npos;
+}
+
+} // namespace
+
+bool OfflineDatabase::ingest_dashboard_html(const std::string& matricula_hint, const std::string& html) {
+    if (html.empty()) return false;
+    // Calcular hash y parsear HTML fuera del mutex_ para no bloquear lecturas UI
     std::string hash = cobaem::parsers::fnv1a64_hex(html);
-    auto profile = cobaem::parsers::parse_dashboard_html(html);
-    if (!profile.valid) {
-        upsert_sync_meta("dashboard", "", "invalid_html");
-        return false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!db_) return false;
+        if (!matricula_hint.empty() && get_stored_hash(matricula_hint, "dashboard") == hash) {
+            upsert_sync_meta(matricula_hint, "dashboard", hash, "unchanged", true);
+            return true;
+        }
     }
 
-    std::string mat = !profile.matricula.empty() ? profile.matricula : matricula_hint;
+    auto profile = cobaem::parsers::parse_dashboard_html(html);
+    std::string mat = !matricula_hint.empty() ? matricula_hint : profile.matricula;
+    if (!profile.valid) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (db_ && !mat.empty()) {
+            upsert_sync_meta(mat, "dashboard", "", "invalid_html", false);
+        }
+        return false;
+    }
     if (mat.empty()) return false;
 
-    if (get_stored_hash("dashboard") == hash) {
-        upsert_sync_meta("dashboard", hash, "unchanged");
+    std::string official_id = !profile.matricula.empty() ? profile.matricula : mat;
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!db_) return false;
+    if (get_stored_hash(mat, "dashboard") == hash) {
+        upsert_sync_meta(mat, "dashboard", hash, "unchanged", true);
         return true;
     }
 
@@ -300,6 +418,7 @@ bool OfflineDatabase::ingest_dashboard_html(const std::string& matricula_hint, c
             capacitacion, semestre, grupo_actual, plantel, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(matricula) DO UPDATE SET
+            id_alumno = excluded.id_alumno,
             nombre_completo = excluded.nombre_completo,
             estado = excluded.estado,
             inscrito = excluded.inscrito,
@@ -312,7 +431,7 @@ bool OfflineDatabase::ingest_dashboard_html(const std::string& matricula_hint, c
     bool ok = false;
     if (sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr) == SQLITE_OK) {
         bind_text(stmt, 1, mat);
-        bind_text(stmt, 2, mat);
+        bind_text(stmt, 2, official_id);
         bind_text(stmt, 3, profile.nombre_completo);
         bind_text(stmt, 4, profile.estado);
         bind_text(stmt, 5, profile.inscrito);
@@ -325,7 +444,7 @@ bool OfflineDatabase::ingest_dashboard_html(const std::string& matricula_hint, c
         sqlite3_finalize(stmt);
     }
     if (ok) {
-        upsert_sync_meta("dashboard", hash, "updated");
+        upsert_sync_meta(mat, "dashboard", hash, "updated", true);
         exec_sql("COMMIT;");
     } else {
         exec_sql("ROLLBACK;");
@@ -334,20 +453,33 @@ bool OfflineDatabase::ingest_dashboard_html(const std::string& matricula_hint, c
 }
 
 bool OfflineDatabase::ingest_calificaciones_html(const std::string& matricula, const std::string& html) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!db_ || matricula.empty() || html.empty()) return false;
+    if (matricula.empty() || html.empty()) return false;
 
     std::string hash = cobaem::parsers::fnv1a64_hex(html);
-    if (get_stored_hash("calificaciones") == hash) {
-        upsert_sync_meta("calificaciones", hash, "unchanged");
-        return true;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!db_) return false;
+        if (get_stored_hash(matricula, "calificaciones") == hash) {
+            upsert_sync_meta(matricula, "calificaciones", hash, "unchanged", true);
+            return true;
+        }
     }
 
     auto records = cobaem::parsers::parse_calificaciones_html(html);
     if (records.empty()) {
-        upsert_sync_meta("calificaciones", "", "empty");
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (db_) upsert_sync_meta(matricula, "calificaciones", "", "empty", false);
         return false;
     }
+
+    std::vector<cobaem::domain::ComputedGrade> evaluated;
+    evaluated.reserve(records.size());
+    for (const auto& rec : records) {
+        evaluated.push_back(cobaem::domain::evaluate_grade(rec));
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!db_) return false;
 
     exec_sql("BEGIN TRANSACTION;");
     sqlite3_stmt* del = nullptr;
@@ -367,8 +499,8 @@ bool OfflineDatabase::ingest_calificaciones_html(const std::string& matricula, c
     sqlite3_stmt* ins = nullptr;
     bool ok = (sqlite3_prepare_v2(db_, ins_sql, -1, &ins, nullptr) == SQLITE_OK);
     if (ok) {
-        for (const auto& rec : records) {
-            auto comp = cobaem::domain::evaluate_grade(rec);
+        for (const auto& comp : evaluated) {
+            const auto& rec = comp.raw;
             sqlite3_reset(ins);
             bind_text(ins, 1, matricula);
             sqlite3_bind_int(ins, 2, rec.semestre);
@@ -395,7 +527,7 @@ bool OfflineDatabase::ingest_calificaciones_html(const std::string& matricula, c
     }
 
     if (ok) {
-        upsert_sync_meta("calificaciones", hash, "updated");
+        upsert_sync_meta(matricula, "calificaciones", hash, "updated", true);
         exec_sql("COMMIT;");
     } else {
         exec_sql("ROLLBACK;");
@@ -404,20 +536,27 @@ bool OfflineDatabase::ingest_calificaciones_html(const std::string& matricula, c
 }
 
 bool OfflineDatabase::ingest_materias_html(const std::string& matricula, const std::string& html) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!db_ || matricula.empty() || html.empty()) return false;
+    if (matricula.empty() || html.empty()) return false;
 
     std::string hash = cobaem::parsers::fnv1a64_hex(html);
-    if (get_stored_hash("materias") == hash) {
-        upsert_sync_meta("materias", hash, "unchanged");
-        return true;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!db_) return false;
+        if (get_stored_hash(matricula, "materias") == hash) {
+            upsert_sync_meta(matricula, "materias", hash, "unchanged", true);
+            return true;
+        }
     }
 
     auto records = cobaem::parsers::parse_materias_html(html);
     if (records.empty()) {
-        upsert_sync_meta("materias", "", "empty");
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (db_) upsert_sync_meta(matricula, "materias", "", "empty", false);
         return false;
     }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!db_) return false;
 
     exec_sql("BEGIN TRANSACTION;");
     sqlite3_stmt* del = nullptr;
@@ -451,7 +590,7 @@ bool OfflineDatabase::ingest_materias_html(const std::string& matricula, const s
         sqlite3_finalize(ins);
     }
     if (ok) {
-        upsert_sync_meta("materias", hash, "updated");
+        upsert_sync_meta(matricula, "materias", hash, "updated", true);
         exec_sql("COMMIT;");
     } else {
         exec_sql("ROLLBACK;");
@@ -460,16 +599,27 @@ bool OfflineDatabase::ingest_materias_html(const std::string& matricula, const s
 }
 
 bool OfflineDatabase::ingest_pagos_html(const std::string& matricula, const std::string& html) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!db_ || matricula.empty() || html.empty()) return false;
+    if (matricula.empty() || html.empty()) return false;
 
     std::string hash = cobaem::parsers::fnv1a64_hex(html);
-    if (get_stored_hash("pagos") == hash) {
-        upsert_sync_meta("pagos", hash, "unchanged");
-        return true;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!db_) return false;
+        if (get_stored_hash(matricula, "pagos") == hash) {
+            upsert_sync_meta(matricula, "pagos", hash, "unchanged", true);
+            return true;
+        }
     }
 
     auto records = cobaem::parsers::parse_pagos_html(html);
+    if (records.empty() && !has_valid_empty_marker(html, "pagos")) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (db_) upsert_sync_meta(matricula, "pagos", "", "invalid_html", false);
+        return false;
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!db_) return false;
 
     exec_sql("BEGIN TRANSACTION;");
     sqlite3_stmt* del = nullptr;
@@ -506,7 +656,7 @@ bool OfflineDatabase::ingest_pagos_html(const std::string& matricula, const std:
         sqlite3_finalize(ins);
     }
     if (ok) {
-        upsert_sync_meta("pagos", hash, records.empty() ? "empty" : "updated");
+        upsert_sync_meta(matricula, "pagos", hash, records.empty() ? "empty" : "updated", true);
         exec_sql("COMMIT;");
     } else {
         exec_sql("ROLLBACK;");
@@ -515,16 +665,27 @@ bool OfflineDatabase::ingest_pagos_html(const std::string& matricula, const std:
 }
 
 bool OfflineDatabase::ingest_docentes_html(const std::string& matricula, const std::string& html) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!db_ || matricula.empty() || html.empty()) return false;
+    if (matricula.empty() || html.empty()) return false;
 
     std::string hash = cobaem::parsers::fnv1a64_hex(html);
-    if (get_stored_hash("docentes") == hash) {
-        upsert_sync_meta("docentes", hash, "unchanged");
-        return true;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!db_) return false;
+        if (get_stored_hash(matricula, "docentes") == hash) {
+            upsert_sync_meta(matricula, "docentes", hash, "unchanged", true);
+            return true;
+        }
     }
 
     auto records = cobaem::parsers::parse_docentes_html(html);
+    if (records.empty() && !has_valid_empty_marker(html, "docentes")) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (db_) upsert_sync_meta(matricula, "docentes", "", "invalid_html", false);
+        return false;
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!db_) return false;
 
     exec_sql("BEGIN TRANSACTION;");
     sqlite3_stmt* del = nullptr;
@@ -556,7 +717,7 @@ bool OfflineDatabase::ingest_docentes_html(const std::string& matricula, const s
         sqlite3_finalize(ins);
     }
     if (ok) {
-        upsert_sync_meta("docentes", hash, records.empty() ? "empty" : "updated");
+        upsert_sync_meta(matricula, "docentes", hash, records.empty() ? "empty" : "updated", true);
         exec_sql("COMMIT;");
     } else {
         exec_sql("ROLLBACK;");
@@ -565,20 +726,30 @@ bool OfflineDatabase::ingest_docentes_html(const std::string& matricula, const s
 }
 
 bool OfflineDatabase::ingest_evaluacion_html(const std::string& matricula, const std::string& html) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!db_ || matricula.empty() || html.empty()) return false;
-    auto rec = cobaem::parsers::parse_evaluacion_html(html);
+    if (matricula.empty() || html.empty()) return false;
     std::string hash = cobaem::parsers::fnv1a64_hex(html);
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!db_) return false;
+        if (get_stored_hash(matricula, "evaluacion_docente") == hash) {
+            upsert_sync_meta(matricula, "evaluacion_docente", hash, "unchanged", true);
+            return true;
+        }
+    }
+    auto rec = cobaem::parsers::parse_evaluacion_html(html);
 
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!db_) return false;
     sqlite3_stmt* stmt = nullptr;
     const char* sql = R"SQL(
-        INSERT INTO seccion_estado(seccion, matricula, titulo, mensaje, manual_url, action_endpoint, updated_at)
-        VALUES(?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO seccion_estado(seccion, matricula, titulo, mensaje, manual_url, action_endpoint, items_json, updated_at)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(seccion, matricula) DO UPDATE SET
             titulo = excluded.titulo,
             mensaje = excluded.mensaje,
             manual_url = excluded.manual_url,
             action_endpoint = excluded.action_endpoint,
+            items_json = excluded.items_json,
             updated_at = excluded.updated_at;
     )SQL";
     bool ok = false;
@@ -589,11 +760,12 @@ bool OfflineDatabase::ingest_evaluacion_html(const std::string& matricula, const
         bind_text(stmt, 4, rec.mensaje);
         bind_text(stmt, 5, rec.manual_url);
         bind_text(stmt, 6, rec.action_endpoint);
-        sqlite3_bind_int64(stmt, 7, now_epoch());
+        bind_text(stmt, 7, rec.items_json.empty() ? "[]" : rec.items_json);
+        sqlite3_bind_int64(stmt, 8, now_epoch());
         ok = (sqlite3_step(stmt) == SQLITE_DONE);
         sqlite3_finalize(stmt);
     }
-    if (ok) upsert_sync_meta("evaluacion_docente", hash, "updated");
+    if (ok) upsert_sync_meta(matricula, "evaluacion_docente", hash, "updated", true);
     return ok;
 }
 
@@ -602,20 +774,31 @@ bool OfflineDatabase::ingest_solicitud_html(
     const std::string& tipo,
     const std::string& html
 ) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!db_ || matricula.empty() || html.empty()) return false;
-    auto rec = cobaem::parsers::parse_solicitud_html(html, tipo);
+    if (matricula.empty() || html.empty()) return false;
+    std::string seccion = "solicitud_" + tipo;
     std::string hash = cobaem::parsers::fnv1a64_hex(html);
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!db_) return false;
+        if (get_stored_hash(matricula, seccion) == hash) {
+            upsert_sync_meta(matricula, seccion, hash, "unchanged", true);
+            return true;
+        }
+    }
+    auto rec = cobaem::parsers::parse_solicitud_html(html, tipo);
 
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!db_) return false;
     sqlite3_stmt* stmt = nullptr;
     const char* sql = R"SQL(
-        INSERT INTO seccion_estado(seccion, matricula, titulo, mensaje, manual_url, action_endpoint, updated_at)
-        VALUES(?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO seccion_estado(seccion, matricula, titulo, mensaje, manual_url, action_endpoint, items_json, updated_at)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(seccion, matricula) DO UPDATE SET
             titulo = excluded.titulo,
             mensaje = excluded.mensaje,
             manual_url = excluded.manual_url,
             action_endpoint = excluded.action_endpoint,
+            items_json = excluded.items_json,
             updated_at = excluded.updated_at;
     )SQL";
     bool ok = false;
@@ -626,11 +809,12 @@ bool OfflineDatabase::ingest_solicitud_html(
         bind_text(stmt, 4, rec.mensaje);
         bind_text(stmt, 5, rec.manual_url);
         bind_text(stmt, 6, rec.action_endpoint);
-        sqlite3_bind_int64(stmt, 7, now_epoch());
+        bind_text(stmt, 7, rec.items_json.empty() ? "[]" : rec.items_json);
+        sqlite3_bind_int64(stmt, 8, now_epoch());
         ok = (sqlite3_step(stmt) == SQLITE_DONE);
         sqlite3_finalize(stmt);
     }
-    if (ok) upsert_sync_meta(rec.seccion, hash, "updated");
+    if (ok) upsert_sync_meta(matricula, rec.seccion, hash, "updated", true);
     return ok;
 }
 
@@ -916,22 +1100,25 @@ std::string OfflineDatabase::get_seccion_estado_json(const std::string& matricul
     std::ostringstream oss;
     oss << "{";
     bool found = false;
-    const char* sql = "SELECT titulo, mensaje, manual_url, action_endpoint, updated_at FROM seccion_estado WHERE matricula = ? AND seccion = ? LIMIT 1;";
+    const char* sql = "SELECT titulo, mensaje, manual_url, action_endpoint, items_json, updated_at FROM seccion_estado WHERE matricula = ? AND seccion = ? LIMIT 1;";
     if (sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr) == SQLITE_OK) {
         bind_text(stmt, 1, matricula);
         bind_text(stmt, 2, seccion);
         if (sqlite3_step(stmt) == SQLITE_ROW) {
             found = true;
+            std::string items = col_text(stmt, 4);
+            if (items.empty()) items = "[]";
             oss << "\"found\":true,"
                 << "\"titulo\":\"" << json_escape(col_text(stmt, 0)) << "\","
                 << "\"mensaje\":\"" << json_escape(col_text(stmt, 1)) << "\","
                 << "\"manualUrl\":\"" << json_escape(col_text(stmt, 2)) << "\","
                 << "\"actionEndpoint\":\"" << json_escape(col_text(stmt, 3)) << "\","
-                << "\"updatedAt\":" << sqlite3_column_int64(stmt, 4);
+                << "\"items\":" << items << ","
+                << "\"updatedAt\":" << sqlite3_column_int64(stmt, 5);
         }
         sqlite3_finalize(stmt);
     }
-    if (!found) oss << "\"found\":false";
+    if (!found) oss << "\"found\":false,\"items\":[]";
     oss << "}";
     return oss.str();
 }
@@ -943,13 +1130,16 @@ std::string OfflineDatabase::get_sync_status_json() {
     std::ostringstream oss;
     oss << "{";
     bool first = true;
-    if (sqlite3_prepare_v2(db_, "SELECT seccion, last_sync_epoch, last_status FROM sync_meta;", -1, &stmt, nullptr) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db_, "SELECT matricula, seccion, last_sync_epoch, last_status FROM sync_meta;", -1, &stmt, nullptr) == SQLITE_OK) {
         while (sqlite3_step(stmt) == SQLITE_ROW) {
             if (!first) oss << ",";
             first = false;
-            oss << "\"" << json_escape(col_text(stmt, 0)) << "\":{"
-                << "\"lastSync\":" << sqlite3_column_int64(stmt, 1) << ","
-                << "\"status\":\"" << json_escape(col_text(stmt, 2)) << "\"}";
+            std::string key = col_text(stmt, 0) + ":" + col_text(stmt, 1);
+            oss << "\"" << json_escape(key) << "\":{"
+                << "\"matricula\":\"" << json_escape(col_text(stmt, 0)) << "\","
+                << "\"seccion\":\"" << json_escape(col_text(stmt, 1)) << "\","
+                << "\"lastSync\":" << sqlite3_column_int64(stmt, 2) << ","
+                << "\"status\":\"" << json_escape(col_text(stmt, 3)) << "\"}";
         }
         sqlite3_finalize(stmt);
     }
@@ -970,7 +1160,7 @@ void OfflineDatabase::clear_academic_data(const std::string& matricula) {
         exec_sql("DELETE FROM seccion_estado;");
         exec_sql("DELETE FROM sync_meta;");
     } else {
-        for (const char* tbl : {"alumno_perfil", "calificaciones", "materias", "pagos", "docentes", "seccion_estado"}) {
+        for (const char* tbl : {"alumno_perfil", "calificaciones", "materias", "pagos", "docentes", "seccion_estado", "sync_meta"}) {
             sqlite3_stmt* stmt = nullptr;
             std::string sql = std::string("DELETE FROM ") + tbl + " WHERE matricula = ?;";
             if (sqlite3_prepare_v2(db_, sql.c_str(), -1, &stmt, nullptr) == SQLITE_OK) {
@@ -979,7 +1169,6 @@ void OfflineDatabase::clear_academic_data(const std::string& matricula) {
                 sqlite3_finalize(stmt);
             }
         }
-        exec_sql("DELETE FROM sync_meta;");
     }
     exec_sql("COMMIT;");
 }

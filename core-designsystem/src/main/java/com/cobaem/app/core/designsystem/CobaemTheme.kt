@@ -1,68 +1,129 @@
 package com.cobaem.app.core.designsystem
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Paleta institucional unificada COBAEM: rojo vino + blanco + hueso + carbón (100% opaca)
-val CobaemWine = Color(0xFF6E222E)
-val CobaemWineDark = Color(0xFF521720)
+// Paleta oscura vino/carbón 100% sólida (4 niveles tonales opacos, cero vidrio/transparencias)
 
-val CobaemCanvas = Color(0xFFF4F3EF)
-val CobaemSurface = Color(0xFFFFFFFF)
-val CobaemSurfaceSubtle = Color(0xFFECEAE4)
-val CobaemBorder = Color(0xFFDDD9D0)
-val CobaemDivider = Color(0xFFE6E3DC)
+// Nivel 0 — Lienzo base
+val CobaemCanvas = Color(0xFF14070A)
 
-val CobaemTextPrimary = Color(0xFF1F1C1C)
-val CobaemTextSecondary = Color(0xFF5A5656)
-val CobaemTextMuted = Color(0xFF757270)
+// Nivel 1 — Contenedores estándar
+val CobaemSurface = Color(0xFF200C12)
+val CobaemSurfaceSubtle = Color(0xFF281017)
+val CobaemBorder = Color(0xFF3A1A23)
+val CobaemDivider = Color(0xFF31151D)
 
+// Nivel 2 — Superficies elevadas, héroes, KPIs y CTAs
+val CobaemSurfaceElevated = Color(0xFF2C1119)
+val CobaemBorderStrong = Color(0xFF542532)
+val CobaemWine = Color(0xFF8C2237)
+val CobaemWineDark = Color(0xFF5E1424)
+val CobaemGold = Color(0xFFE0B45A)
+val CobaemGoldSoft = Color(0xFF3A2910)
+val CobaemOnGold = Color(0xFF1C1304)
+
+// Nivel 3 — Overlays, diálogos, menús y dropdowns
+val CobaemSurfaceOverlay = Color(0xFF361620)
+val CobaemBorderAccent = Color(0xFF6E3142)
+
+// Banda sólida clara exclusiva para preservar legibilidad de escudos oficiales sobre fondo oscuro
+val CobaemLogoPlate = Color(0xFFFAF5F6)
+
+// Textos sólidos de alto contraste (WCAG AA/AAA)
+val CobaemTextPrimary = Color(0xFFFAF5F6)
+val CobaemTextSecondary = Color(0xFFD2C0C4)
+val CobaemTextMuted = Color(0xFFA0898F)
 val CobaemOnWine = Color(0xFFFFFFFF)
-val CobaemOnWineMuted = Color(0xFFE6D3D6)
+val CobaemOnWineMuted = Color(0xFFEAD2D7)
 
-// Neutrales oscuros opacos (sin azul pizarra, dorado ni tonos lila/rosa)
-val CobaemCharcoal = Color(0xFF2B2627)
-val CobaemCharcoalDark = Color(0xFF1F1C1C)
-val CobaemCharcoalMuted = Color(0xFFCFCAC8)
-val CobaemLockedSurface = Color(0xFF3D3938)
+// Neutrales sólidos para contrastes de minijuegos (ej. Jugador 2 en Reflejo 2P)
+val CobaemCharcoal = Color(0xFF2A2326)
+val CobaemCharcoalDark = Color(0xFF1A1417)
+val CobaemCharcoalMuted = Color(0xFFCFC3C7)
+val CobaemLockedSurface = Color(0xFF3A2F33)
 
-// Colores semánticos de calificaciones y estado (100% opacos sobre blanco)
-val CobaemGradePass = Color(0xFF2E7D32)
-val CobaemGradePassSoft = Color(0xFFE6F3E7)
-val CobaemGradeYellow = Color(0xFFC28200)
-val CobaemGradeYellowSoft = Color(0xFFFCF3DC)
-val CobaemGradeFail = Color(0xFFC62828)
-val CobaemGradeFailSoft = Color(0xFFFCE8E8)
+// Estados semánticos 100% sólidos (WCAG AA)
+val CobaemGradePass = Color(0xFF6EE7A0)
+val CobaemGradePassSoft = Color(0xFF122E1E)
+val CobaemGradePassBorder = Color(0xFF245C3B)
 
-// Superficies sólidas neutras para minijuegos
-val CobaemGameSky = Color(0xFFFFFFFF)
-val CobaemGameGround = Color(0xFFECEAE4)
-val CobaemCactusDark = Color(0xFF163A2D)
-val CobaemCactusMid = Color(0xFF2E6F4E)
-val CobaemCactusEdge = Color(0xFF1F4E3D)
+val CobaemGradeYellow = Color(0xFFFCD34D)
+val CobaemGradeYellowSoft = Color(0xFF33250B)
+val CobaemGradeYellowBorder = Color(0xFF6B4C14)
 
-private val LightColors = lightColorScheme(
+val CobaemGradeFail = Color(0xFFFCA5A5)
+val CobaemGradeFailSoft = Color(0xFF381418)
+val CobaemGradeFailBorder = Color(0xFF73262F)
+
+// Superficies sólidas para canvas de minijuegos
+val CobaemGameSky = Color(0xFF1B0B10)
+val CobaemGameGround = Color(0xFF2C1119)
+val CobaemCactusDark = Color(0xFF1B4D36)
+val CobaemCactusMid = Color(0xFF348C63)
+val CobaemCactusEdge = Color(0xFF6EE7A0)
+
+// Cuadrícula estricta de 8 puntos (Micro = 4.dp solo para micro-detalles)
+object CobaemSpacing {
+    val Micro = 4.dp
+    val Xs = 8.dp
+    val Sm = 16.dp
+    val Md = 24.dp
+    val Lg = 32.dp
+    val Xl = 48.dp
+    val TouchTarget = 48.dp
+}
+
+val CobaemShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(24.dp)
+)
+
+val PlusJakartaSansFontFamily = FontFamily(
+    Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
+    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold)
+)
+
+val InterFontFamily = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold)
+)
+
+fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
+
+private val SolidWineDarkColors = darkColorScheme(
     primary = CobaemWine,
     onPrimary = CobaemOnWine,
-    primaryContainer = CobaemSurfaceSubtle,
-    onPrimaryContainer = CobaemWineDark,
-    secondary = CobaemWineDark,
-    onSecondary = CobaemOnWine,
-    secondaryContainer = CobaemSurfaceSubtle,
-    onSecondaryContainer = CobaemTextPrimary,
+    primaryContainer = CobaemWineDark,
+    onPrimaryContainer = CobaemOnWine,
+    secondary = CobaemGold,
+    onSecondary = CobaemOnGold,
+    secondaryContainer = CobaemGoldSoft,
+    onSecondaryContainer = CobaemGold,
     tertiary = CobaemCharcoal,
-    onTertiary = CobaemOnWine,
-    tertiaryContainer = CobaemSurfaceSubtle,
+    onTertiary = CobaemTextPrimary,
+    tertiaryContainer = CobaemSurfaceElevated,
     onTertiaryContainer = CobaemTextPrimary,
     error = CobaemGradeFail,
-    onError = CobaemOnWine,
+    onError = Color(0xFF2B0B0F),
     errorContainer = CobaemGradeFailSoft,
     onErrorContainer = CobaemGradeFail,
     background = CobaemCanvas,
@@ -72,119 +133,133 @@ private val LightColors = lightColorScheme(
     surfaceVariant = CobaemSurfaceSubtle,
     onSurfaceVariant = CobaemTextSecondary,
     surfaceTint = CobaemSurface,
-    surfaceBright = CobaemSurface,
-    surfaceDim = CobaemSurfaceSubtle,
-    surfaceContainerLowest = CobaemSurface,
+    surfaceBright = CobaemSurfaceOverlay,
+    surfaceDim = CobaemCanvas,
+    surfaceContainerLowest = CobaemCanvas,
     surfaceContainerLow = CobaemSurface,
     surfaceContainer = CobaemSurface,
-    surfaceContainerHigh = CobaemSurfaceSubtle,
-    surfaceContainerHighest = CobaemSurfaceSubtle,
+    surfaceContainerHigh = CobaemSurfaceElevated,
+    surfaceContainerHighest = CobaemSurfaceOverlay,
     outline = CobaemBorder,
     outlineVariant = CobaemDivider
 )
 
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFF9E3A4A),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFF2C2628),
-    onPrimaryContainer = Color(0xFFF5F2F2),
-    secondary = Color(0xFF7D2A38),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFF2C2628),
-    onSecondaryContainer = Color(0xFFF5F2F2),
-    tertiary = Color(0xFFB8B0B2),
-    onTertiary = Color(0xFF1F1C1C),
-    tertiaryContainer = Color(0xFF2C2628),
-    onTertiaryContainer = Color(0xFFF5F2F2),
-    error = Color(0xFFE57373),
-    onError = Color(0xFF1F1C1C),
-    errorContainer = Color(0xFF4A1B1B),
-    onErrorContainer = Color(0xFFFCE8E8),
-    background = Color(0xFF161314),
-    onBackground = Color(0xFFF5F2F2),
-    surface = Color(0xFF221D1F),
-    onSurface = Color(0xFFF5F2F2),
-    surfaceVariant = Color(0xFF2C2628),
-    onSurfaceVariant = Color(0xFFB8B0B2),
-    surfaceTint = Color(0xFF221D1F),
-    surfaceBright = Color(0xFF2C2628),
-    surfaceDim = Color(0xFF161314),
-    surfaceContainerLowest = Color(0xFF161314),
-    surfaceContainerLow = Color(0xFF1D191B),
-    surfaceContainer = Color(0xFF221D1F),
-    surfaceContainerHigh = Color(0xFF2C2628),
-    surfaceContainerHighest = Color(0xFF342D30),
-    outline = Color(0xFF42393C),
-    outlineVariant = Color(0xFF342D30)
-)
-
-private val CobaemTypography = Typography(
+val CobaemTypography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = PlusJakartaSansFontFamily,
+        fontSize = 48.sp,
+        lineHeight = 56.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-1.0).sp
+    ),
+    displayMedium = TextStyle(
+        fontFamily = PlusJakartaSansFontFamily,
+        fontSize = 40.sp,
+        lineHeight = 48.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.75).sp
+    ),
     displaySmall = TextStyle(
-        fontSize = 36.sp,
-        lineHeight = 42.sp,
+        fontFamily = PlusJakartaSansFontFamily,
+        fontSize = 32.sp,
+        lineHeight = 40.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.5).sp
     ),
+    headlineLarge = TextStyle(
+        fontFamily = PlusJakartaSansFontFamily,
+        fontSize = 28.sp,
+        lineHeight = 36.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.4).sp
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = PlusJakartaSansFontFamily,
+        fontSize = 24.sp,
+        lineHeight = 32.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.3).sp
+    ),
     headlineSmall = TextStyle(
-        fontSize = 22.sp,
+        fontFamily = PlusJakartaSansFontFamily,
+        fontSize = 20.sp,
         lineHeight = 28.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.2).sp
     ),
     titleLarge = TextStyle(
+        fontFamily = PlusJakartaSansFontFamily,
         fontSize = 20.sp,
-        lineHeight = 26.sp,
+        lineHeight = 28.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.1).sp
+        letterSpacing = (-0.15).sp
     ),
     titleMedium = TextStyle(
+        fontFamily = PlusJakartaSansFontFamily,
         fontSize = 16.sp,
-        lineHeight = 22.sp,
-        fontWeight = FontWeight.SemiBold
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.sp
     ),
     titleSmall = TextStyle(
+        fontFamily = PlusJakartaSansFontFamily,
         fontSize = 14.sp,
         lineHeight = 20.sp,
-        fontWeight = FontWeight.SemiBold
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.1.sp
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = InterFontFamily,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.sp
     ),
     bodyMedium = TextStyle(
+        fontFamily = InterFontFamily,
         fontSize = 14.sp,
         lineHeight = 20.sp,
-        fontWeight = FontWeight.Normal
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.1.sp
     ),
     bodySmall = TextStyle(
+        fontFamily = InterFontFamily,
         fontSize = 12.sp,
-        lineHeight = 17.sp,
-        fontWeight = FontWeight.Normal
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.15.sp
     ),
     labelLarge = TextStyle(
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
+        fontFamily = InterFontFamily,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.1.sp
     ),
     labelMedium = TextStyle(
+        fontFamily = InterFontFamily,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.Medium,
-        letterSpacing = 0.1.sp
+        letterSpacing = 0.2.sp
     ),
     labelSmall = TextStyle(
+        fontFamily = InterFontFamily,
         fontSize = 11.sp,
-        lineHeight = 14.sp,
-        fontWeight = FontWeight.Medium,
-        letterSpacing = 0.2.sp
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.3.sp
     )
 )
 
 @Composable
 fun CobaemTheme(
-    darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
+        colorScheme = SolidWineDarkColors,
         typography = CobaemTypography,
+        shapes = CobaemShapes,
         content = content
     )
 }

@@ -4,25 +4,25 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Assessment
-import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.cobaem.app.core.data.CalificacionDto
+import com.cobaem.app.core.data.CalificacionesPayload
 import com.cobaem.app.core.data.CobaemRepository
+import com.cobaem.app.core.data.GradesSummaryDto
 import com.cobaem.app.core.designsystem.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 private fun fmtOneDecimal(v: Double?): String {
@@ -45,28 +45,58 @@ private fun gradeSemanticColor(value: String): Color {
     }
 }
 
+private fun gradePillColors(value: String): Triple<Color, Color, Color> {
+    val num = value.trim().toDoubleOrNull() ?: return Triple(CobaemSurfaceSubtle, CobaemTextMuted, CobaemBorder)
+    return when {
+        num >= 8.0 -> Triple(CobaemGradePassSoft, CobaemGradePass, CobaemGradePassBorder)
+        num >= 6.0 -> Triple(CobaemGradeYellowSoft, CobaemGradeYellow, CobaemGradeYellowBorder)
+        else -> Triple(CobaemGradeFailSoft, CobaemGradeFail, CobaemGradeFailBorder)
+    }
+}
+
+private val EmptyPayload = CalificacionesPayload(
+    summary = GradesSummaryDto(0, 0, 0, 0, 0, 0, 0.0, emptyList()),
+    items = emptyList()
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CalificacionesScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val repo = remember { CobaemRepository.getInstance(context) }
     val syncRev by repo.syncRevision.collectAsState()
 
-    val allPayload = remember(syncRev) { repo.loadCalificaciones(semestreFilter = 0) }
-    val semestresDesc = remember(allPayload) {
-        val fromSummary = allPayload.summary.porSemestre.map { it.semestre }
-        val source = if (fromSummary.isNotEmpty()) fromSummary else allPayload.items.map { it.semestre }
-        source
+    var allPayload by remember { mutableStateOf(EmptyPayload) }
+    var selectedSem by remember { mutableIntStateOf(0) }
+    var payload by remember { mutableStateOf(EmptyPayload) }
+    var initialized by remember { mutableStateOf(false) }
+
+    LaunchedEffect(syncRev) {
+        val full = withContext(Dispatchers.IO) { repo.loadCalificaciones(semestreFilter = 0) }
+        allPayload = full
+        val sems = full.summary.porSemestre.map { it.semestre }
+            .ifEmpty { full.items.map { it.semestre } }
             .filter { it > 0 }
             .distinct()
             .sortedDescending()
+        if (!initialized && sems.isNotEmpty()) {
+            selectedSem = sems.first()
+            initialized = true
+        }
     }
-    var selectedSem by remember(semestresDesc) {
-        mutableIntStateOf(semestresDesc.firstOrNull() ?: 0)
-    }
-    var menuExpanded by remember { mutableStateOf(false) }
 
-    val payload = remember(selectedSem, allPayload) {
-        if (selectedSem == 0) allPayload else repo.loadCalificaciones(semestreFilter = selectedSem)
+    val semestresDesc = remember(allPayload) {
+        val fromSummary = allPayload.summary.porSemestre.map { it.semestre }
+        val source = if (fromSummary.isNotEmpty()) fromSummary else allPayload.items.map { it.semestre }
+        source.filter { it > 0 }.distinct().sortedDescending()
+    }
+
+    LaunchedEffect(selectedSem, allPayload) {
+        payload = if (selectedSem == 0) {
+            allPayload
+        } else {
+            withContext(Dispatchers.IO) { repo.loadCalificaciones(semestreFilter = selectedSem) }
+        }
     }
 
     val p1Avg = remember(payload.items) {
@@ -88,118 +118,139 @@ fun CalificacionesScreen(onBack: () -> Unit) {
     }
 
     val avgText = fmtOneDecimal(mainAvg)
-    val summaryTitle = if (selectedSem > 0) "Promedio Semestre $selectedSem" else "Promedio"
+    val summaryTitle = if (selectedSem > 0) "Promedio Semestre $selectedSem" else "Promedio General"
 
     Scaffold(
-        containerColor = CobaemCanvas,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             CobaemTopBar(
                 title = "Calificaciones",
-                navigationIcon = {
-                    Box {
-                        IconButton(onClick = { if (semestresDesc.isNotEmpty()) menuExpanded = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Menu,
-                                contentDescription = "Cambiar semestre",
-                                tint = CobaemOnWine
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            shape = RoundedCornerShape(12.dp),
-                            containerColor = CobaemSurface,
-                            modifier = Modifier.width(172.dp)
-                        ) {
-                            semestresDesc.forEach { sem ->
-                                val isSelected = selectedSem == sem
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = "Semestre $sem",
-                                            fontSize = 15.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) CobaemWine else CobaemTextPrimary
-                                        )
-                                    },
-                                    onClick = {
-                                        selectedSem = sem
-                                        menuExpanded = false
-                                    },
-                                    modifier = Modifier.background(
-                                        if (isSelected) CobaemSurfaceSubtle else CobaemSurface
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
+                subtitle = if (selectedSem > 0) "Semestre $selectedSem" else "Todos los semestres",
+                onBack = onBack
             )
         }
     ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CobaemCanvas)
-                .padding(padding),
-            contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding() + CobaemSpacing.Sm,
+                bottom = padding.calculateBottomPadding() + CobaemSpacing.Md,
+                start = CobaemSpacing.Sm,
+                end = CobaemSpacing.Sm
+            ),
+            verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
         ) {
-            if (payload.items.isNotEmpty() || semestresDesc.isNotEmpty()) {
-                item {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        color = CobaemSurface,
-                        border = BorderStroke(1.dp, CobaemBorder),
-                        shadowElevation = 4.dp
+            if (semestresDesc.isNotEmpty()) {
+                item(key = "semester_selector") {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(CobaemSpacing.Xs),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(
+                        items(semestresDesc, key = { it }) { sem ->
+                            val selected = selectedSem == sem
+                            FilterChip(
+                                selected = selected,
+                                onClick = { selectedSem = sem },
+                                label = {
+                                    Text(
+                                        text = "Semestre $sem",
+                                        style = MaterialTheme.typography.labelLarge.tabular()
+                                    )
+                                },
+                                shape = MaterialTheme.shapes.medium,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = CobaemSurface,
+                                    labelColor = CobaemTextSecondary,
+                                    selectedContainerColor = CobaemWine,
+                                    selectedLabelColor = CobaemOnWine
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = CobaemBorder,
+                                    selectedBorderColor = CobaemGold,
+                                    borderWidth = 1.dp,
+                                    selectedBorderWidth = 1.dp
+                                ),
+                                modifier = Modifier.heightIn(min = CobaemSpacing.TouchTarget)
+                            )
+                        }
+                        item(key = "sem_all") {
+                            val selected = selectedSem == 0
+                            FilterChip(
+                                selected = selected,
+                                onClick = { selectedSem = 0 },
+                                label = {
+                                    Text(
+                                        text = "Todos",
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                },
+                                shape = MaterialTheme.shapes.medium,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = CobaemSurface,
+                                    labelColor = CobaemTextSecondary,
+                                    selectedContainerColor = CobaemWine,
+                                    selectedLabelColor = CobaemOnWine
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = CobaemBorder,
+                                    selectedBorderColor = CobaemGold,
+                                    borderWidth = 1.dp,
+                                    selectedBorderWidth = 1.dp
+                                ),
+                                modifier = Modifier.heightIn(min = CobaemSpacing.TouchTarget)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (payload.items.isNotEmpty() || semestresDesc.isNotEmpty()) {
+                item(key = "kpi_summary") {
+                    CobaemElevatedCard {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .padding(CobaemSpacing.Sm),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = summaryTitle,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = CobaemTextSecondary,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = avgText,
-                                style = MaterialTheme.typography.displaySmall,
-                                color = CobaemWine,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(Modifier.height(14.dp))
-                            HorizontalDivider(
-                                color = CobaemDivider,
-                                thickness = 1.dp
-                            )
-                            Spacer(Modifier.height(14.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Micro)
+                            ) {
+                                Text(
+                                    text = summaryTitle,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = CobaemTextSecondary
+                                )
+                                Text(
+                                    text = avgText,
+                                    style = MaterialTheme.typography.displayMedium.tabular(),
+                                    color = if (mainAvg != null) gradeSemanticColor(avgText) else CobaemTextMuted
+                                )
+                                Text(
+                                    text = "${payload.summary.aprobadas} de ${payload.summary.conCalificacion} aprobadas",
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
+                                    color = CobaemTextSecondary
+                                )
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Xs)
                             ) {
                                 SummaryMetricColumn(
                                     label = "Parcial 1",
-                                    value = fmtOneDecimal(p1Avg),
-                                    modifier = Modifier.weight(1f)
+                                    value = fmtOneDecimal(p1Avg)
                                 )
                                 SummaryMetricColumn(
                                     label = "Parcial 2",
-                                    value = fmtOneDecimal(p2Avg),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                SummaryMetricColumn(
-                                    label = "Promedio",
-                                    value = avgText,
-                                    modifier = Modifier.weight(1f)
+                                    value = fmtOneDecimal(p2Avg)
                                 )
                             }
                         }
@@ -208,12 +259,11 @@ fun CalificacionesScreen(onBack: () -> Unit) {
             }
 
             if (payload.items.isEmpty()) {
-                item {
+                item(key = "empty") {
                     CobaemEmptyState(
                         icon = Icons.Rounded.Assessment,
                         title = "Sin calificaciones guardadas",
-                        subtitle = "Inicia sesión y sincroniza para consultar tu historial académico.",
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                        subtitle = "Inicia sesión y sincroniza para consultar tu historial académico."
                     )
                 }
             } else {
@@ -234,28 +284,25 @@ private fun SummaryMetricColumn(
     value: String,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    Row(
         modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(CobaemSpacing.Xs),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = CobaemTextPrimary,
-            textAlign = TextAlign.Center
+            style = MaterialTheme.typography.labelMedium,
+            color = CobaemTextMuted
         )
         Text(
             text = value,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = CobaemWine,
-            textAlign = TextAlign.Center
+            style = MaterialTheme.typography.titleMedium.tabular(),
+            color = CobaemTextPrimary
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CalificacionCard(item: CalificacionDto) {
     val hasTf = item.trabajoFinal != null && item.trabajoFinal!! > 0.0
@@ -266,75 +313,112 @@ private fun CalificacionCard(item: CalificacionDto) {
         else -> "-"
     }
     val officialDiffers = item.finalOficial.isNotBlank() && item.finalOficial.trim() != promedioText
-    val showFooter = hasTf || item.enRecuperacion || officialDiffers
+    val (pillBg, pillFg, pillBorder) = gradePillColors(
+        item.finalOficial.ifBlank { promedioText }
+    )
+    val showFooter = hasTf || item.enRecuperacion || officialDiffers || item.requiereTf
 
-    CobaemBandedCard(
-        headerTitle = item.materia,
-        shape = RectangleShape,
-        shadowElevation = 3.dp,
-        uppercaseHeader = true,
-        headerColor = CobaemWine
-    ) {
-        Row(
+    CobaemCard {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(CobaemSurface)
-                .padding(horizontal = 16.dp, vertical = 18.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .padding(CobaemSpacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
         ) {
-            SubjectGradeColumn(
-                label = "Parcial 1",
-                grade = fmtSubjectScore(item.p1),
-                modifier = Modifier.weight(1f)
-            )
-            SubjectGradeColumn(
-                label = "Parcial 2",
-                grade = fmtSubjectScore(item.p2),
-                modifier = Modifier.weight(1f)
-            )
-            SubjectGradeColumn(
-                label = "Promedio",
-                grade = promedioText,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        if (showFooter) {
-            HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(CobaemSurfaceSubtle)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
             ) {
-                if (hasTf) {
-                    CobaemStatusPill(
-                        text = "Trabajo F.: ${fmtSubjectScore(item.trabajoFinal)}",
-                        containerColor = CobaemSurface,
-                        contentColor = CobaemTextPrimary
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Micro)
+                ) {
+                    Text(
+                        text = item.materia,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = CobaemTextPrimary
+                    )
+                    Text(
+                        text = "Semestre ${item.semestre}" + if (item.periodo.isNotBlank()) ", periodo ${item.periodo}" else "",
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = CobaemTextMuted
                     )
                 }
-                if (officialDiffers) {
-                    CobaemStatusPill(
-                        text = "Final Oficial: ${item.finalOficial.trim()}",
-                        containerColor = CobaemWine,
-                        contentColor = CobaemOnWine
-                    )
-                }
-                if (item.enRecuperacion) {
-                    val recText = listOfNotNull(
-                        item.r1.takeIf { it.isNotBlank() }?.let { "R1: $it" },
-                        item.r2.takeIf { it.isNotBlank() }?.let { "R2: $it" },
-                        item.r3.takeIf { it.isNotBlank() }?.let { "R3: $it" }
-                    ).joinToString(" · ")
-                    if (recText.isNotBlank()) {
+                Spacer(Modifier.width(CobaemSpacing.Xs))
+                CobaemStatusPill(
+                    text = item.finalOficial.ifBlank { promedioText },
+                    containerColor = pillBg,
+                    contentColor = pillFg,
+                    borderColor = pillBorder
+                )
+            }
+
+            HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                SubjectGradeColumn(
+                    label = "Parcial 1",
+                    grade = fmtSubjectScore(item.p1),
+                    modifier = Modifier.weight(1f)
+                )
+                SubjectGradeColumn(
+                    label = "Parcial 2",
+                    grade = fmtSubjectScore(item.p2),
+                    modifier = Modifier.weight(1f)
+                )
+                SubjectGradeColumn(
+                    label = "Final",
+                    grade = promedioText,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (showFooter) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(CobaemSpacing.Xs),
+                    verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Xs)
+                ) {
+                    if (hasTf) {
                         CobaemStatusPill(
-                            text = recText,
-                            containerColor = CobaemGradeYellowSoft,
-                            contentColor = CobaemGradeYellow
+                            text = "Trabajo F.: +${fmtSubjectScore(item.trabajoFinal)}",
+                            containerColor = CobaemGoldSoft,
+                            contentColor = CobaemGold,
+                            borderColor = CobaemGradeYellowBorder
                         )
+                    } else if (item.requiereTf) {
+                        CobaemStatusPill(
+                            text = "Elegible a Trabajo Final",
+                            containerColor = CobaemGradeYellowSoft,
+                            contentColor = CobaemGradeYellow,
+                            borderColor = CobaemGradeYellowBorder
+                        )
+                    }
+                    if (officialDiffers) {
+                        CobaemStatusPill(
+                            text = "Final Oficial: ${item.finalOficial.trim()}",
+                            containerColor = CobaemWineDark,
+                            contentColor = CobaemOnWine,
+                            borderColor = CobaemBorderStrong
+                        )
+                    }
+                    if (item.enRecuperacion) {
+                        val recText = listOfNotNull(
+                            item.r1.takeIf { it.isNotBlank() }?.let { "R1: $it" },
+                            item.r2.takeIf { it.isNotBlank() }?.let { "R2: $it" },
+                            item.r3.takeIf { it.isNotBlank() }?.let { "R3: $it" }
+                        ).joinToString(", ")
+                        if (recText.isNotBlank()) {
+                            CobaemStatusPill(
+                                text = recText,
+                                containerColor = CobaemGradeYellowSoft,
+                                contentColor = CobaemGradeYellow,
+                                borderColor = CobaemGradeYellowBorder
+                            )
+                        }
                     }
                 }
             }
@@ -354,19 +438,17 @@ private fun SubjectGradeColumn(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Micro)
     ) {
         Text(
             text = label,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.labelSmall,
             color = CobaemTextMuted,
             textAlign = TextAlign.Center
         )
         Text(
             text = shown,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleLarge.tabular(),
             color = color,
             textAlign = TextAlign.Center
         )

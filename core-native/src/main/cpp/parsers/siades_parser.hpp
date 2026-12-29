@@ -54,6 +54,7 @@ struct SeccionEstadoRecord {
     std::string mensaje;
     std::string manual_url;
     std::string action_endpoint;
+    std::string items_json = "[]";
 };
 
 std::string fnv1a64_hex(const std::string& input);

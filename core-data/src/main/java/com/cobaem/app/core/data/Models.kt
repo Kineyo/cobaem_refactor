@@ -97,13 +97,20 @@ data class DocenteDto(
     val semestre: String
 )
 
+data class EvaluacionItemDto(
+    val docente: String,
+    val materia: String,
+    val pendiente: Boolean
+)
+
 data class SeccionEstadoDto(
     val found: Boolean,
     val titulo: String,
     val mensaje: String,
     val manualUrl: String,
     val actionEndpoint: String,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val items: List<EvaluacionItemDto> = emptyList()
 )
 
 data class SavedCredentials(

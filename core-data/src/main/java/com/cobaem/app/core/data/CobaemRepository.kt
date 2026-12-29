@@ -9,19 +9,32 @@ import android.net.Uri
 import android.util.Base64
 import android.util.Log
 import com.cobaem.app.core.native.NativeBridge
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Repositorio delgado: toda la lógica de almacenamiento, parseo y cálculo
@@ -40,6 +53,9 @@ class CobaemRepository private constructor(private val appContext: Context) {
     @Volatile
     private var guestCredentials: SavedCredentials? = null
 
+    private val sessionGeneration = AtomicLong(0L)
+    private val syncMutex = Mutex()
+    private val reauthMutex = Mutex()
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile
@@ -245,22 +261,40 @@ class CobaemRepository private constructor(private val appContext: Context) {
     fun loadSeccionEstado(seccion: String, matricula: String? = null): SeccionEstadoDto {
         val mat = matricula ?: activeMatricula()
         val o = runCatching { JSONObject(NativeBridge.getSeccionEstadoJson(mat, seccion)) }.getOrDefault(JSONObject())
+        val itemsArr = o.optJSONArray("items") ?: JSONArray()
+        val items = buildList {
+            for (i in 0 until itemsArr.length()) {
+                val it = itemsArr.optJSONObject(i) ?: continue
+                add(
+                    EvaluacionItemDto(
+                        docente = it.optString("docente", ""),
+                        materia = it.optString("materia", ""),
+                        pendiente = it.optBoolean("pendiente", false)
+                    )
+                )
+            }
+        }
         return SeccionEstadoDto(
             found = o.optBoolean("found", false),
             titulo = o.optString("titulo", ""),
             mensaje = o.optString("mensaje", ""),
             manualUrl = o.optString("manualUrl", ""),
             actionEndpoint = o.optString("actionEndpoint", ""),
-            updatedAt = o.optLong("updatedAt", 0L)
+            updatedAt = o.optLong("updatedAt", 0L),
+            items = items
         )
     }
 
-    fun lastGlobalSyncEpoch(): Long =
-        maxOf(
-            NativeBridge.lastSyncEpoch("dashboard"),
-            NativeBridge.lastSyncEpoch("calificaciones"),
-            NativeBridge.lastSyncEpoch("materias")
+    fun lastGlobalSyncEpoch(): Long {
+        val mat = activeMatricula()
+        if (mat.isBlank()) return 0L
+        val guest = isGuestSessionActive()
+        return maxOf(
+            NativeBridge.lastSyncEpoch(mat, "dashboard", forGuest = guest),
+            NativeBridge.lastSyncEpoch(mat, "calificaciones", forGuest = guest),
+            NativeBridge.lastSyncEpoch(mat, "materias", forGuest = guest)
         )
+    }
 
     private fun avatarFileFor(matricula: String, isGuest: Boolean): File =
         if (isGuest) File(appContext.cacheDir, "guest_avatar.jpg")
@@ -269,8 +303,10 @@ class CobaemRepository private constructor(private val appContext: Context) {
     private fun extractAndSaveEmbeddedAvatar(
         matricula: String,
         dashboardHtml: String,
-        isGuest: Boolean
+        isGuest: Boolean,
+        expectedGen: Long
     ): Boolean {
+        if (sessionGeneration.get() != expectedGen) return false
         val extracted = SiadesPhotoExtractor.extractFromDashboardHtml(dashboardHtml)
         if (extracted == null) {
             Log.w(TAG, "No se encontró foto embebida en el HTML del dashboard.")
@@ -282,11 +318,16 @@ class CobaemRepository private constructor(private val appContext: Context) {
                 Log.w(TAG, "Bytes de avatar embebido inválidos (${bytes.size} B, mime=${extracted.mimeType}).")
                 return false
             }
+            if (sessionGeneration.get() != expectedGen) return false
             val target = avatarFileFor(matricula, isGuest)
-            target.parentFile?.mkdirs()
-            target.writeBytes(bytes)
-            NativeBridge.updateFotoPath(matricula, target.absolutePath)
-            Log.i(TAG, "Avatar extraído del HTML del dashboard (${bytes.size} B, ${extracted.mimeType}) -> ${target.absolutePath}")
+            val alreadyMatches = target.exists() && target.length() == bytes.size.toLong() &&
+                target.readBytes().contentEquals(bytes)
+            if (!alreadyMatches) {
+                SiadesHttpClient.writeBytesAtomically(target, bytes)
+                Log.i(TAG, "Avatar extraído del HTML del dashboard (${bytes.size} B, ${extracted.mimeType}) -> ${target.absolutePath}")
+            }
+            if (sessionGeneration.get() != expectedGen) return false
+            NativeBridge.updateFotoPath(matricula, target.absolutePath, forGuest = isGuest)
             true
         }.getOrElse { err ->
             Log.w(TAG, "Error al decodificar/guardar avatar embebido: ${err.message}")
@@ -298,56 +339,82 @@ class CobaemRepository private constructor(private val appContext: Context) {
         _syncRevision.value = _syncRevision.value + 1
     }
 
-    private fun startBackgroundSync(matricula: String, isGuest: Boolean, skipDashboard: Boolean) {
+    private fun startBackgroundSync(
+        matricula: String,
+        isGuest: Boolean,
+        skipDashboard: Boolean,
+        expectedGen: Long
+    ) {
         backgroundSyncJob?.cancel()
         _isBackgroundSyncing.value = true
         _syncStatusMessage.value = "Actualizando secciones..."
-        backgroundSyncJob = syncScope.launch {
+        val launched = syncScope.launch {
             try {
                 val res = syncAllInternal(
                     matricula = matricula,
                     force = true,
                     reauthIfExpired = true,
                     isGuest = isGuest,
+                    expectedGen = expectedGen,
                     skipDashboard = skipDashboard,
-                    onProgress = { label -> _syncStatusMessage.value = "Sincronizando $label..." }
+                    onProgress = { label ->
+                        if (sessionGeneration.get() == expectedGen) {
+                            _syncStatusMessage.value = "Sincronizando $label..."
+                        }
+                    }
                 )
-                if (res.isFailure) {
-                    Log.w(TAG, "Sincronización en segundo plano falló: ${res.exceptionOrNull()?.message}")
+                if (res.isFailure && sessionGeneration.get() == expectedGen) {
+                    Log.w(TAG, "Sincronización en segundo plano parcial/fallida: ${res.exceptionOrNull()?.message}")
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } finally {
-                _isBackgroundSyncing.value = false
-                _syncStatusMessage.value = null
+                val current = backgroundSyncJob
+                if (current == null || current === coroutineContext[Job]) {
+                    _isBackgroundSyncing.value = false
+                    _syncStatusMessage.value = null
+                }
             }
         }
+        backgroundSyncJob = launched
     }
 
     suspend fun loginAndSync(matricula: String, dia: String, mes: String, anio: String): Result<String> =
         withContext(Dispatchers.IO) {
             val tStart = System.nanoTime()
             exitGuestSessionInternal()
+            val gen = sessionGeneration.incrementAndGet()
             val cleanMat = matricula.trim()
-            ownerHttpClient.clearMemoryCookies()
-            ownerHttpClient.loginWeb(cleanMat, dia, mes, anio).getOrElse {
+            val cleanDia = dia.trim().padStart(2, '0')
+            val cleanMes = mes.trim().padStart(2, '0')
+            val cleanAnio = anio.trim()
+
+            ownerHttpClient.clearAllCookies()
+            ownerHttpClient.loginWeb(cleanMat, cleanDia, cleanMes, cleanAnio).getOrElse {
                 return@withContext Result.failure(it)
             }
-            sessionStore.saveCredentials(cleanMat, dia, mes, anio)
 
-            // Fase 1 (bloqueante, rápida): dashboard + foto embebida para abrir el panel de inmediato.
+            // Fase 1 (bloqueante, rápida): validar dashboard real ANTES de persistir credenciales.
             val dashHtml = ownerHttpClient.fetchPage(SiadesEndpoints.DASHBOARD).getOrElse {
                 return@withContext Result.failure(it)
             }
             val tParse = System.nanoTime()
-            NativeBridge.ingestDashboardHtml(cleanMat, dashHtml)
-            extractAndSaveEmbeddedAvatar(cleanMat, dashHtml, isGuest = false)
+            val ingested = NativeBridge.ingestDashboardHtml(cleanMat, dashHtml, forGuest = false)
+            if (!ingested) {
+                return@withContext Result.failure(
+                    IllegalStateException("No se pudo validar tu perfil en SIADES. Verifica tus datos e intenta de nuevo.")
+                )
+            }
+            sessionStore.saveCredentials(cleanMat, cleanDia, cleanMes, cleanAnio)
+            extractAndSaveEmbeddedAvatar(cleanMat, dashHtml, isGuest = false, expectedGen = gen)
             Log.i(
                 TAG,
                 "Fase 1 login lista en ${(System.nanoTime() - tStart) / 1_000_000L}ms (parse=${(System.nanoTime() - tParse) / 1_000_000L}ms)"
             )
             bumpSyncRevision()
 
-            // Fase 2 (no bloqueante): resto de secciones en segundo plano.
-            startBackgroundSync(cleanMat, isGuest = false, skipDashboard = true)
+            // Fase 2 (no bloqueante, paralela máx. 3 peticiones): resto de secciones.
+            startBackgroundSync(cleanMat, isGuest = false, skipDashboard = true, expectedGen = gen)
             Result.success(cleanMat)
         }
 
@@ -355,17 +422,18 @@ class CobaemRepository private constructor(private val appContext: Context) {
         withContext(Dispatchers.IO) {
             val tStart = System.nanoTime()
             exitGuestSessionInternal()
+            val gen = sessionGeneration.incrementAndGet()
             val cleanMat = matricula.trim()
             val cleanDia = dia.trim().padStart(2, '0')
             val cleanMes = mes.trim().padStart(2, '0')
             val cleanAnio = anio.trim()
 
-            guestHttpClient.clearMemoryCookies()
+            guestHttpClient.clearAllCookies()
             guestHttpClient.loginWeb(cleanMat, cleanDia, cleanMes, cleanAnio).getOrElse {
                 return@withContext Result.failure(it)
             }
             if (!NativeBridge.startGuestSession()) {
-                guestHttpClient.clearMemoryCookies()
+                guestHttpClient.clearAllCookies()
                 return@withContext Result.failure(
                     IllegalStateException("No se pudo iniciar la base temporal de Modo Invitado.")
                 )
@@ -378,16 +446,22 @@ class CobaemRepository private constructor(private val appContext: Context) {
                 return@withContext Result.failure(it)
             }
             val tParse = System.nanoTime()
-            NativeBridge.ingestDashboardHtml(cleanMat, dashHtml)
-            extractAndSaveEmbeddedAvatar(cleanMat, dashHtml, isGuest = true)
+            val ingested = NativeBridge.ingestDashboardHtml(cleanMat, dashHtml, forGuest = true)
+            if (!ingested) {
+                exitGuestSessionInternal()
+                return@withContext Result.failure(
+                    IllegalStateException("No se pudo validar el perfil de invitado en SIADES.")
+                )
+            }
+            extractAndSaveEmbeddedAvatar(cleanMat, dashHtml, isGuest = true, expectedGen = gen)
             Log.i(
                 TAG,
                 "Fase 1 invitado lista en ${(System.nanoTime() - tStart) / 1_000_000L}ms (parse=${(System.nanoTime() - tParse) / 1_000_000L}ms)"
             )
             bumpSyncRevision()
 
-            // Fase 2 (no bloqueante): resto de secciones en memoria.
-            startBackgroundSync(cleanMat, isGuest = true, skipDashboard = true)
+            // Fase 2 (no bloqueante, paralela máx. 3 peticiones): resto de secciones en memoria.
+            startBackgroundSync(cleanMat, isGuest = true, skipDashboard = true, expectedGen = gen)
             Result.success(cleanMat)
         }
 
@@ -402,175 +476,275 @@ class CobaemRepository private constructor(private val appContext: Context) {
             _isBackgroundSyncing.value = false
             _syncStatusMessage.value = null
         }
+        val gen = sessionGeneration.get()
         syncAllInternal(
             matricula = mat,
             force = force,
             reauthIfExpired = true,
             isGuest = guest,
+            expectedGen = gen,
             skipDashboard = false,
             onProgress = null
         )
     }
 
-    private fun syncAllInternal(
+    private suspend fun <T> withAutoRelogin(
+        client: SiadesHttpClient,
+        isGuest: Boolean,
+        expectedGen: Long,
+        reauthIfExpired: Boolean,
+        block: suspend () -> Result<T>
+    ): Result<T> {
+        val res = block()
+        if (res.isSuccess || !reauthIfExpired || res.exceptionOrNull() !is SiadesHttpClient.SessionExpiredException) {
+            return res
+        }
+        if (sessionGeneration.get() != expectedGen) {
+            return Result.failure(CancellationException("La sesión cambió durante la sincronización."))
+        }
+        val creds = (if (isGuest) guestCredentials else sessionStore.getCredentials())
+            ?: return res
+        val loginRes = reauthMutex.withLock {
+            if (sessionGeneration.get() != expectedGen) {
+                return@withLock Result.failure<Unit>(CancellationException("La sesión cambió."))
+            }
+            client.loginWeb(creds.matricula, creds.dia, creds.mes, creds.anio)
+        }
+        if (loginRes.isFailure) {
+            return Result.failure(loginRes.exceptionOrNull() ?: res.exceptionOrNull()!!)
+        }
+        return block()
+    }
+
+    private suspend fun syncAllInternal(
         matricula: String,
         force: Boolean,
         reauthIfExpired: Boolean,
         isGuest: Boolean,
+        expectedGen: Long,
         skipDashboard: Boolean = false,
         onProgress: ((String) -> Unit)? = null
-    ): Result<Int> {
+    ): Result<Int> = syncMutex.withLock {
         val totalStart = System.nanoTime()
         val maxAge = 86_400L
-        var updatedSections = 0
-        var firstError: Throwable? = null
-        var embeddedPhotoSaved = false
+        val updatedSections = AtomicInteger(0)
+        val failedCoreSections = AtomicInteger(0)
+        val firstError = AtomicReference<Throwable?>(null)
+        val embeddedPhotoSaved = AtomicBoolean(false)
         val client = if (isGuest) guestHttpClient else ownerHttpClient
 
-        fun fetchWithAutoLogin(path: String): Result<String> {
-            val res = client.fetchPage(path)
-            if (res.isFailure && reauthIfExpired && res.exceptionOrNull() is SiadesHttpClient.SessionExpiredException) {
-                val creds = if (isGuest) guestCredentials else sessionStore.getCredentials()
-                creds ?: return res
-                val login = client.loginWeb(creds.matricula, creds.dia, creds.mes, creds.anio)
-                if (login.isSuccess) {
-                    return client.fetchPage(path)
-                }
-                return Result.failure(login.exceptionOrNull() ?: res.exceptionOrNull()!!)
-            }
-            return res
-        }
+        fun checkGen(): Boolean = sessionGeneration.get() == expectedGen
 
-        val tasks: List<Pair<String, () -> Boolean>> = buildList {
+        data class SyncTask(
+            val section: String,
+            val label: String,
+            val isCore: Boolean,
+            val run: suspend () -> Boolean
+        )
+
+        val tasks = buildList {
             if (!skipDashboard) {
-                add("dashboard" to {
-                    fetchWithAutoLogin(SiadesEndpoints.DASHBOARD)
-                        .onFailure { if (firstError == null) firstError = it }
-                        .getOrNull()?.let { html ->
-                            val t0 = System.nanoTime()
-                            val ok = NativeBridge.ingestDashboardHtml(matricula, html)
-                            embeddedPhotoSaved = extractAndSaveEmbeddedAvatar(matricula, html, isGuest)
-                            Log.i(TAG, "Ingest dashboard ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
-                            ok || embeddedPhotoSaved
-                        } ?: false
+                add(SyncTask("dashboard", "perfil", true) {
+                    withAutoRelogin(client, isGuest, expectedGen, reauthIfExpired) {
+                        client.fetchPage(SiadesEndpoints.DASHBOARD)
+                    }.onFailure { err ->
+                        firstError.compareAndSet(null, err)
+                        failedCoreSections.incrementAndGet()
+                    }.getOrNull()?.let { html ->
+                        if (!checkGen()) return@let false
+                        val t0 = System.nanoTime()
+                        val ok = NativeBridge.ingestDashboardHtml(matricula, html, forGuest = isGuest)
+                        val photoOk = extractAndSaveEmbeddedAvatar(matricula, html, isGuest, expectedGen)
+                        if (photoOk) embeddedPhotoSaved.set(true)
+                        if (!ok) {
+                            failedCoreSections.incrementAndGet()
+                            firstError.compareAndSet(null, IllegalStateException("No se pudo actualizar el perfil."))
+                        }
+                        Log.i(TAG, "Ingest dashboard ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
+                        ok || photoOk
+                    } ?: false
                 })
             }
-            add("calificaciones" to {
-                fetchWithAutoLogin(SiadesEndpoints.CALIFICACIONES)
-                    .onFailure { if (firstError == null) firstError = it }
-                    .getOrNull()?.let { html ->
-                        val t0 = System.nanoTime()
-                        val ok = NativeBridge.ingestCalificacionesHtml(matricula, html)
-                        Log.i(TAG, "Ingest calificaciones ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
-                        ok
-                    } ?: false
+            add(SyncTask("calificaciones", "calificaciones", true) {
+                withAutoRelogin(client, isGuest, expectedGen, reauthIfExpired) {
+                    client.fetchPage(SiadesEndpoints.CALIFICACIONES)
+                }.onFailure { err ->
+                    firstError.compareAndSet(null, err)
+                    failedCoreSections.incrementAndGet()
+                }.getOrNull()?.let { html ->
+                    if (!checkGen()) return@let false
+                    val t0 = System.nanoTime()
+                    val ok = NativeBridge.ingestCalificacionesHtml(matricula, html, forGuest = isGuest)
+                    if (!ok) {
+                        failedCoreSections.incrementAndGet()
+                        firstError.compareAndSet(null, IllegalStateException("No se pudieron leer calificaciones."))
+                    }
+                    Log.i(TAG, "Ingest calificaciones ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
+                    ok
+                } ?: false
             })
-            add("materias" to {
-                fetchWithAutoLogin(SiadesEndpoints.MATERIAS)
-                    .onFailure { if (firstError == null) firstError = it }
-                    .getOrNull()?.let { html ->
-                        val t0 = System.nanoTime()
-                        val ok = NativeBridge.ingestMateriasHtml(matricula, html)
-                        Log.i(TAG, "Ingest materias ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
-                        ok
-                    } ?: false
+            add(SyncTask("materias", "materias", true) {
+                withAutoRelogin(client, isGuest, expectedGen, reauthIfExpired) {
+                    client.fetchPage(SiadesEndpoints.MATERIAS)
+                }.onFailure { err ->
+                    firstError.compareAndSet(null, err)
+                    failedCoreSections.incrementAndGet()
+                }.getOrNull()?.let { html ->
+                    if (!checkGen()) return@let false
+                    val t0 = System.nanoTime()
+                    val ok = NativeBridge.ingestMateriasHtml(matricula, html, forGuest = isGuest)
+                    if (!ok) {
+                        failedCoreSections.incrementAndGet()
+                        firstError.compareAndSet(null, IllegalStateException("No se pudieron leer materias."))
+                    }
+                    Log.i(TAG, "Ingest materias ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
+                    ok
+                } ?: false
             })
-            add("pagos" to {
-                fetchWithAutoLogin(SiadesEndpoints.PAGOS)
-                    .onFailure { if (firstError == null) firstError = it }
-                    .getOrNull()?.let { html ->
-                        val t0 = System.nanoTime()
-                        val ok = NativeBridge.ingestPagosHtml(matricula, html)
-                        Log.i(TAG, "Ingest pagos ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
-                        ok
-                    } ?: false
+            add(SyncTask("pagos", "pagos", true) {
+                withAutoRelogin(client, isGuest, expectedGen, reauthIfExpired) {
+                    client.fetchPage(SiadesEndpoints.PAGOS)
+                }.onFailure { err ->
+                    firstError.compareAndSet(null, err)
+                    failedCoreSections.incrementAndGet()
+                }.getOrNull()?.let { html ->
+                    if (!checkGen()) return@let false
+                    val t0 = System.nanoTime()
+                    val ok = NativeBridge.ingestPagosHtml(matricula, html, forGuest = isGuest)
+                    if (!ok) {
+                        failedCoreSections.incrementAndGet()
+                    }
+                    Log.i(TAG, "Ingest pagos ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
+                    ok
+                } ?: false
             })
-            add("docentes" to {
-                fetchWithAutoLogin(SiadesEndpoints.DOCENTES)
-                    .onFailure { if (firstError == null) firstError = it }
-                    .getOrNull()?.let { html ->
-                        val t0 = System.nanoTime()
-                        val ok = NativeBridge.ingestDocentesHtml(matricula, html)
-                        Log.i(TAG, "Ingest docentes ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
-                        ok
-                    } ?: false
+            add(SyncTask("docentes", "docentes", true) {
+                withAutoRelogin(client, isGuest, expectedGen, reauthIfExpired) {
+                    client.fetchPage(SiadesEndpoints.DOCENTES)
+                }.onFailure { err ->
+                    firstError.compareAndSet(null, err)
+                    failedCoreSections.incrementAndGet()
+                }.getOrNull()?.let { html ->
+                    if (!checkGen()) return@let false
+                    val t0 = System.nanoTime()
+                    val ok = NativeBridge.ingestDocentesHtml(matricula, html, forGuest = isGuest)
+                    if (!ok) {
+                        failedCoreSections.incrementAndGet()
+                    }
+                    Log.i(TAG, "Ingest docentes ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
+                    ok
+                } ?: false
             })
-            add("evaluacion_docente" to {
-                fetchWithAutoLogin(SiadesEndpoints.EVALUACION_DOCENTE)
-                    .getOrNull()?.let { html ->
-                        val t0 = System.nanoTime()
-                        val ok = NativeBridge.ingestEvaluacionHtml(matricula, html)
-                        Log.i(TAG, "Ingest evaluacion_docente ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
-                        ok
-                    } ?: false
+            add(SyncTask("evaluacion_docente", "evaluación docente", false) {
+                withAutoRelogin(client, isGuest, expectedGen, reauthIfExpired) {
+                    client.fetchPage(SiadesEndpoints.EVALUACION_DOCENTE)
+                }.getOrNull()?.let { html ->
+                    if (!checkGen()) return@let false
+                    val t0 = System.nanoTime()
+                    val ok = NativeBridge.ingestEvaluacionHtml(matricula, html, forGuest = isGuest)
+                    Log.i(TAG, "Ingest evaluacion_docente ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
+                    ok
+                } ?: false
             })
-            add("solicitud_constancia" to {
-                fetchWithAutoLogin(SiadesEndpoints.SOLICITUD_CONSTANCIA)
-                    .getOrNull()?.let { html ->
-                        val t0 = System.nanoTime()
-                        val ok = NativeBridge.ingestSolicitudHtml(matricula, "constancia", html)
-                        Log.i(TAG, "Ingest solicitud_constancia ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
-                        ok
-                    } ?: false
+            add(SyncTask("solicitud_constancia", "constancias", false) {
+                withAutoRelogin(client, isGuest, expectedGen, reauthIfExpired) {
+                    client.fetchPage(SiadesEndpoints.SOLICITUD_CONSTANCIA)
+                }.getOrNull()?.let { html ->
+                    if (!checkGen()) return@let false
+                    val t0 = System.nanoTime()
+                    val ok = NativeBridge.ingestSolicitudHtml(matricula, "constancia", html, forGuest = isGuest)
+                    Log.i(TAG, "Ingest solicitud_constancia ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
+                    ok
+                } ?: false
             })
-            add("solicitud_credencial" to {
-                fetchWithAutoLogin(SiadesEndpoints.SOLICITUD_CREDENCIAL)
-                    .getOrNull()?.let { html ->
-                        val t0 = System.nanoTime()
-                        val ok = NativeBridge.ingestSolicitudHtml(matricula, "credencial", html)
-                        Log.i(TAG, "Ingest solicitud_credencial ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
-                        ok
-                    } ?: false
+            add(SyncTask("solicitud_credencial", "credenciales", false) {
+                withAutoRelogin(client, isGuest, expectedGen, reauthIfExpired) {
+                    client.fetchPage(SiadesEndpoints.SOLICITUD_CREDENCIAL)
+                }.getOrNull()?.let { html ->
+                    if (!checkGen()) return@let false
+                    val t0 = System.nanoTime()
+                    val ok = NativeBridge.ingestSolicitudHtml(matricula, "credencial", html, forGuest = isGuest)
+                    Log.i(TAG, "Ingest solicitud_credencial ok=$ok parseMs=${(System.nanoTime() - t0) / 1_000_000L}")
+                    ok
+                } ?: false
             })
         }
 
-        for ((section, runner) in tasks) {
-            if (force || NativeBridge.shouldSync(section, maxAge)) {
-                onProgress?.invoke(section.replace('_', ' '))
-                if (runner()) {
-                    updatedSections++
-                    bumpSyncRevision()
+        val toRun = tasks.filter { task ->
+            force || NativeBridge.shouldSync(matricula, task.section, maxAge, forGuest = isGuest)
+        }
+
+        val semaphore = Semaphore(3)
+        coroutineScope {
+            toRun.map { task ->
+                async(Dispatchers.IO) {
+                    semaphore.withPermit {
+                        ensureActive()
+                        if (!checkGen()) return@withPermit
+                        onProgress?.invoke(task.label)
+                        if (task.run() && checkGen()) {
+                            updatedSections.incrementAndGet()
+                            bumpSyncRevision()
+                        }
+                    }
                 }
-            }
+            }.awaitAll()
+        }
+
+        if (!checkGen()) {
+            return@withLock Result.failure(CancellationException("Sesión cerrada durante sincronización."))
         }
 
         // Respaldo legacy solo si el HTML del dashboard no incluyó la foto embebida.
         val avatarFile = avatarFileFor(matricula, isGuest)
-        if (!embeddedPhotoSaved && !avatarFile.exists()) {
+        if (!embeddedPhotoSaved.get() && !avatarFile.exists()) {
             client.downloadAvatar(matricula, avatarFile)
                 .onSuccess { f ->
-                    NativeBridge.updateFotoPath(matricula, f.absolutePath)
-                    bumpSyncRevision()
+                    if (checkGen()) {
+                        NativeBridge.updateFotoPath(matricula, f.absolutePath, forGuest = isGuest)
+                        bumpSyncRevision()
+                    }
                 }
                 .onFailure { err ->
                     Log.w(TAG, "Avatar fallback falló (${avatarFile.name}): ${err.message}")
                 }
         }
 
+        val updated = updatedSections.get()
+        val failedCore = failedCoreSections.get()
         Log.i(
             TAG,
-            "syncAllInternal fin: updated=$updatedSections skipDashboard=$skipDashboard totalMs=${(System.nanoTime() - totalStart) / 1_000_000L}"
+            "syncAllInternal fin: updated=$updated failedCore=$failedCore skipDashboard=$skipDashboard totalMs=${(System.nanoTime() - totalStart) / 1_000_000L}"
         )
 
-        return if (updatedSections > 0 || firstError == null) {
-            Result.success(updatedSections)
-        } else {
-            Result.failure(firstError!!)
+        if (failedCore > 0) {
+            val err = firstError.get()
+            if (updated > 0) {
+                return@withLock Result.failure(
+                    IllegalStateException("Sincronización parcial ($updated secciones actualizadas, $failedCore con error): ${err?.message ?: "reintenta más tarde"}")
+                )
+            }
+            return@withLock Result.failure(err ?: IllegalStateException("No se pudieron actualizar las secciones."))
         }
+        Result.success(updated)
     }
 
     suspend fun requestSolicitud(tipo: String): Result<String> = withContext(Dispatchers.IO) {
+        val guest = isGuestSessionActive()
         val mat = activeMatricula()
         if (mat.isBlank()) {
             return@withContext Result.failure(IllegalStateException("Sin sesión iniciada"))
         }
+        val gen = sessionGeneration.get()
         val client = activeHttpClient()
         val endpoint = if (tipo == "constancia") {
             SiadesEndpoints.SOLICITUD_CONSTANCIA_NUEVA
         } else {
             SiadesEndpoints.SOLICITUD_CREDENCIAL_NUEVA
         }
-        val postResult = client.submitSimplePost(endpoint)
+        val postResult = withAutoRelogin(client, guest, gen, reauthIfExpired = true) {
+            client.submitSimplePost(endpoint)
+        }
         if (postResult.isFailure) {
             return@withContext Result.failure(postResult.exceptionOrNull()!!)
         }
@@ -579,7 +753,14 @@ class CobaemRepository private constructor(private val appContext: Context) {
         } else {
             SiadesEndpoints.SOLICITUD_CREDENCIAL
         }
-        client.fetchPage(listPath).onSuccess { NativeBridge.ingestSolicitudHtml(mat, tipo, it) }
+        withAutoRelogin(client, guest, gen, reauthIfExpired = true) {
+            client.fetchPage(listPath)
+        }.onSuccess { html ->
+            if (sessionGeneration.get() == gen) {
+                NativeBridge.ingestSolicitudHtml(mat, tipo, html, forGuest = guest)
+                bumpSyncRevision()
+            }
+        }
         Result.success("Solicitud enviada correctamente. Verifica tu estado en SIADES.")
     }
 
@@ -594,8 +775,12 @@ class CobaemRepository private constructor(private val appContext: Context) {
         val current = loadOwnerDashboard(mat)
         val trimmed = customNombre.trim().take(80)
         val ok = NativeBridge.setAlumnoPersonalizacion(mat, trimmed, current.customFotoPath)
-        if (ok) Result.success(Unit)
-        else Result.failure(IllegalStateException("No se pudo guardar el nombre."))
+        if (ok) {
+            bumpSyncRevision()
+            Result.success(Unit)
+        } else {
+            Result.failure(IllegalStateException("No se pudo guardar el nombre."))
+        }
     }
 
     suspend fun saveCustomProfilePhoto(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
@@ -609,6 +794,7 @@ class CobaemRepository private constructor(private val appContext: Context) {
             val destFile = copyAndOptimizeAvatar(mat, uri)
             val ok = NativeBridge.setAlumnoPersonalizacion(mat, current.customNombre, destFile.absolutePath)
             if (!ok) throw IllegalStateException("No se pudo guardar la foto en la base de datos.")
+            bumpSyncRevision()
             destFile.absolutePath
         }
     }
@@ -640,6 +826,7 @@ class CobaemRepository private constructor(private val appContext: Context) {
             if (!ok) {
                 throw IllegalStateException("No se pudo guardar la personalización del perfil.")
             }
+            bumpSyncRevision()
             loadOwnerDashboard(mat)
         }
     }
@@ -664,7 +851,6 @@ class CobaemRepository private constructor(private val appContext: Context) {
                 FileOutputStream(tempFile).use { dst -> src.copyTo(dst) }
             }
 
-            // Leer orientación EXIF usando ruta de archivo (compatible desde API 21)
             val orientation = runCatching {
                 ExifInterface(tempFile.absolutePath).getAttributeInt(
                     ExifInterface.TAG_ORIENTATION,
@@ -672,7 +858,6 @@ class CobaemRepository private constructor(private val appContext: Context) {
                 )
             }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
 
-            // Paso 1: leer dimensiones sin decodificar píxeles completos
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
             val maxTarget = 512
@@ -683,12 +868,10 @@ class CobaemRepository private constructor(private val appContext: Context) {
                 sampleSize *= 2
             }
 
-            // Paso 2: decodificar escalado
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             val decoded = BitmapFactory.decodeFile(tempFile.absolutePath, decodeOpts)
                 ?: throw IllegalStateException("El archivo seleccionado no es una imagen válida.")
 
-            // Paso 3: rotar según EXIF y ajustar lado mayor a <= 512 px
             val matrix = Matrix()
             when (orientation) {
                 ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
@@ -730,39 +913,47 @@ class CobaemRepository private constructor(private val appContext: Context) {
     // --- Gestión de salida y cambio entre titular e invitado ---
 
     private fun exitGuestSessionInternal() {
+        sessionGeneration.incrementAndGet()
         backgroundSyncJob?.cancel()
+        backgroundSyncJob = null
         _isBackgroundSyncing.value = false
         _syncStatusMessage.value = null
         val hadGuest = guestCredentials != null || NativeBridge.isGuestSession()
         if (hadGuest) {
             guestHttpClient.logoutBestEffort()
         }
-        guestHttpClient.clearMemoryCookies()
+        guestHttpClient.clearAllCookies()
         guestCredentials = null
         NativeBridge.endGuestSession()
         val guestAvatar = File(appContext.cacheDir, "guest_avatar.jpg")
         if (guestAvatar.exists()) guestAvatar.delete()
     }
 
-    fun resumeOwnerSession() {
+    suspend fun resumeOwnerSession() = withContext(Dispatchers.IO) {
         exitGuestSessionInternal()
+        bumpSyncRevision()
     }
 
     suspend fun exitGuestSession() = withContext(Dispatchers.IO) {
         exitGuestSessionInternal()
+        bumpSyncRevision()
     }
 
     suspend fun forgetOwnerAccount() = withContext(Dispatchers.IO) {
+        sessionGeneration.incrementAndGet()
         backgroundSyncJob?.cancel()
+        backgroundSyncJob = null
         _isBackgroundSyncing.value = false
         _syncStatusMessage.value = null
         exitGuestSessionInternal()
         val mat = sessionStore.getMatricula().orEmpty()
         ownerHttpClient.logoutBestEffort()
-        ownerHttpClient.clearMemoryCookies()
+        ownerHttpClient.clearAllCookies()
         if (mat.isNotEmpty()) {
             NativeBridge.clearAcademicData(mat)
+            NativeBridge.clearAlumnoPersonalizacion(mat)
             File(appContext.filesDir, "avatars/$mat.jpg").delete()
+            deleteCustomAvatarFiles(mat, keepPath = null)
         }
         sessionStore.clear()
         bumpSyncRevision()

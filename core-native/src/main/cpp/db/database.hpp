@@ -23,9 +23,9 @@ public:
     void close();
     bool is_open() const;
 
-    // Control de sincronización con hash FNV-1a (evita escrituras si el HTML no cambió).
-    bool should_sync(const std::string& seccion, int64_t max_age_seconds);
-    int64_t last_sync_epoch(const std::string& seccion);
+    // Control de sincronización con hash FNV-1a por matrícula (evita escrituras si el HTML no cambió).
+    bool should_sync(const std::string& matricula, const std::string& seccion, int64_t max_age_seconds);
+    int64_t last_sync_epoch(const std::string& matricula, const std::string& seccion);
 
     // Ingesta directa desde HTML crudo de SIADES (parseo + hash + transacción SQLite).
     bool ingest_dashboard_html(const std::string& matricula_hint, const std::string& html);
@@ -66,8 +66,15 @@ public:
 private:
     bool exec_sql(const char* sql);
     bool create_schema();
-    std::string get_stored_hash(const std::string& seccion);
-    void upsert_sync_meta(const std::string& seccion, const std::string& hash, const std::string& status);
+    bool table_has_column(const char* table_name, const char* col_name);
+    std::string get_stored_hash(const std::string& matricula, const std::string& seccion);
+    void upsert_sync_meta(
+        const std::string& matricula,
+        const std::string& seccion,
+        const std::string& hash,
+        const std::string& status,
+        bool update_epoch = true
+    );
     static int64_t now_epoch();
 
     mutable std::mutex mutex_;

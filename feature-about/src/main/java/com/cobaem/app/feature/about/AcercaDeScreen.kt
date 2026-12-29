@@ -1,9 +1,9 @@
 package com.cobaem.app.feature.about
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -31,7 +31,7 @@ fun AcercaDeScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
 
     val installedVersion = remember {
-        AppUpdater.getInstalledVersionName(context).ifBlank { "2.0.0" }
+        AppUpdater.getInstalledVersionName(context).ifBlank { "2.0.1" }
     }
     val shortVersionPill = remember(installedVersion) {
         "v" + installedVersion.substringBefore('-')
@@ -70,7 +70,7 @@ fun AcercaDeScreen(onBack: () -> Unit) {
     }
 
     Scaffold(
-        containerColor = CobaemCanvas,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             CobaemTopBar(
                 title = "Acerca de",
@@ -82,32 +82,30 @@ fun AcercaDeScreen(onBack: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CobaemCanvas)
+                .background(MaterialTheme.colorScheme.background)
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(CobaemSpacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
         ) {
             InstitutionalHeader(showBanner = false)
 
             CobaemBandedCard(
                 headerTitle = "Actualizaciones Automáticas",
-                shape = RoundedCornerShape(14.dp),
-                shadowElevation = 2.dp,
                 headerTrailing = {
                     CobaemStatusPill(
-                        text = if (autoUpdateEnabled) "ACTIVO" else "MANUAL",
-                        containerColor = CobaemWineDark,
-                        contentColor = CobaemOnWine
+                        text = if (autoUpdateEnabled) "Automático" else "Manual",
+                        containerColor = if (autoUpdateEnabled) CobaemGoldSoft else CobaemWineDark,
+                        contentColor = if (autoUpdateEnabled) CobaemGold else CobaemOnWine,
+                        borderColor = if (autoUpdateEnabled) CobaemGradeYellowBorder else CobaemBorderStrong
                     )
                 }
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(CobaemSurface)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(CobaemSpacing.Sm),
+                    verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -116,7 +114,7 @@ fun AcercaDeScreen(onBack: () -> Unit) {
                     ) {
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Micro)
                         ) {
                             Text(
                                 text = "Comprobar al iniciar la app",
@@ -129,26 +127,23 @@ fun AcercaDeScreen(onBack: () -> Unit) {
                                 color = CobaemTextSecondary
                             )
                         }
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(CobaemSpacing.Xs))
                         Switch(
                             checked = autoUpdateEnabled,
                             onCheckedChange = { enabled ->
                                 autoUpdateEnabled = enabled
                                 AppUpdater.setAutoUpdateEnabled(context, enabled)
                             },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = CobaemOnWine,
-                                checkedTrackColor = CobaemWine
-                            )
+                            colors = cobaemSwitchColors()
                         )
                     }
 
                     HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
 
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Micro)) {
                         Text(
                             text = "Versión instalada: $installedVersion",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.tabular(),
                             color = CobaemTextPrimary
                         )
                         Text(
@@ -173,7 +168,8 @@ fun AcercaDeScreen(onBack: () -> Unit) {
                             }
                             UpdateReason.SHA256_MISMATCH -> {
                                 CobaemNoticeBanner(
-                                    text = "Mismo tag (${check.release.tagName}), pero el SHA-256 de la release es diferente. Actualización disponible."
+                                    text = "Mismo tag (${check.release.tagName}), pero el SHA-256 de la release es diferente. Actualización disponible.",
+                                    isWarning = true
                                 )
                             }
                             UpdateReason.NEW_VERSION -> {
@@ -194,36 +190,31 @@ fun AcercaDeScreen(onBack: () -> Unit) {
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Button(
+                        onClick = { runManualCheck() },
+                        enabled = !isChecking,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = cobaemPrimaryButtonColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(CobaemSpacing.TouchTarget)
                     ) {
-                        Button(
-                            onClick = { runManualCheck() },
-                            enabled = !isChecking,
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = CobaemWine,
-                                contentColor = CobaemOnWine
+                        if (isChecking) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = CobaemOnWine
                             )
-                        ) {
-                            if (isChecking) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = CobaemOnWine
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text("Buscando…")
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text("Buscar actualizaciones")
-                            }
+                            Spacer(Modifier.width(CobaemSpacing.Xs))
+                            Text("Buscando…")
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(CobaemSpacing.Xs))
+                            Text("Buscar actualizaciones")
                         }
                     }
 
@@ -231,65 +222,57 @@ fun AcercaDeScreen(onBack: () -> Unit) {
                     if (pending != null && pending.evaluation.shouldUpdate) {
                         OutlinedButton(
                             onClick = { dialogUpdate = pending },
-                            modifier = Modifier.fillMaxWidth()
+                            shape = MaterialTheme.shapes.medium,
+                            border = BorderStroke(1.dp, CobaemGold),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = CobaemSurface,
+                                contentColor = CobaemGold
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(CobaemSpacing.TouchTarget)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Download,
                                 contentDescription = null,
-                                tint = CobaemWine,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "Descargar e instalar ${pending.release.tagName}",
-                                color = CobaemWine
-                            )
+                            Spacer(Modifier.width(CobaemSpacing.Xs))
+                            Text("Descargar e instalar ${pending.release.tagName}")
                         }
                     }
                 }
             }
 
-            CobaemBandedCard(
-                headerTitle = "Información de la Aplicación",
-                shape = RoundedCornerShape(14.dp),
-                shadowElevation = 2.dp,
-                headerTrailing = {
-                    CobaemStatusPill(
-                        text = shortVersionPill,
-                        containerColor = CobaemWineDark,
-                        contentColor = CobaemOnWine
-                    )
-                }
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(CobaemSurface)
-                ) {
-                    InfoRow(
-                        icon = Icons.Rounded.Gavel,
-                        title = "Aviso Legal",
-                        body = "Esta aplicación es una herramienta estudiantil independiente para consultar de forma ágil y offline información académica publicada en el portal oficial SIADES del Colegio de Bachilleres del Estado de México."
-                    )
-                    HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
-                    InfoRow(
-                        icon = Icons.Rounded.Memory,
-                        title = "Arquitectura",
-                        body = "Frontend delgado en Kotlin + Jetpack Compose.\nBackend nativo: ${NativeBridge.coreInfo()}.\nSincronización diaria de bajo consumo mediante WorkManager."
-                    )
-                    HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
-                    InfoRow(
-                        icon = Icons.Rounded.Security,
-                        title = "Privacidad y Seguridad",
-                        body = "Las credenciales y cookies de sesión se almacenan cifradas localmente con Android Keystore. Los datos académicos se guardan en una base SQLite3 privada del dispositivo."
-                    )
-                    HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
-                    InfoRow(
-                        icon = Icons.Rounded.Description,
-                        title = "Licencia",
-                        body = "Distribuido bajo licencia MIT. © 2026 COBAEM Refactor."
-                    )
-                }
+            CobaemSectionHeader(
+                title = "Información de la Aplicación",
+                subtitle = shortVersionPill
+            )
+
+            CobaemCard {
+                InfoRow(
+                    icon = Icons.Rounded.Gavel,
+                    title = "Aviso Legal",
+                    body = "Esta aplicación es una herramienta estudiantil independiente para consultar de forma ágil y offline información académica publicada en el portal oficial SIADES del Colegio de Bachilleres del Estado de México."
+                )
+                HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
+                InfoRow(
+                    icon = Icons.Rounded.Memory,
+                    title = "Arquitectura",
+                    body = "Frontend delgado en Kotlin + Jetpack Compose.\nBackend nativo: ${NativeBridge.coreInfo()}.\nSincronización diaria de bajo consumo mediante WorkManager."
+                )
+                HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
+                InfoRow(
+                    icon = Icons.Rounded.Security,
+                    title = "Privacidad y Seguridad",
+                    body = "Las credenciales y cookies de sesión se almacenan cifradas localmente con Android Keystore. Los datos académicos se guardan en una base SQLite3 privada del dispositivo."
+                )
+                HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
+                InfoRow(
+                    icon = Icons.Rounded.Description,
+                    title = "Licencia",
+                    body = "Distribuido bajo licencia MIT. © 2026 COBAEM Refactor."
+                )
             }
         }
     }
@@ -307,14 +290,14 @@ private fun InfoRow(icon: ImageVector, title: String, body: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp),
+            .padding(CobaemSpacing.Sm),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(40.dp)
+                .clip(MaterialTheme.shapes.medium)
                 .background(CobaemWine),
             contentAlignment = Alignment.Center
         ) {
@@ -327,7 +310,7 @@ private fun InfoRow(icon: ImageVector, title: String, body: String) {
         }
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Micro)
         ) {
             Text(
                 text = title,

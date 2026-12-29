@@ -58,15 +58,151 @@ void append_utf8(std::string& out, uint32_t cp) {
 }
 
 std::string normalize_header(const std::string& h) {
-    std::string s = to_lower_ascii(trim(h));
+    std::string s = trim(h);
+    // Normalizar mayúsculas y minúsculas acentuadas UTF-8 antes de bajar ASCII
+    replace_all(s, "Á", "a");
+    replace_all(s, "É", "e");
+    replace_all(s, "Í", "i");
+    replace_all(s, "Ó", "o");
+    replace_all(s, "Ú", "u");
+    replace_all(s, "Ñ", "n");
+    replace_all(s, "Ü", "u");
     replace_all(s, "á", "a");
     replace_all(s, "é", "e");
     replace_all(s, "í", "i");
     replace_all(s, "ó", "o");
     replace_all(s, "ú", "u");
     replace_all(s, "ñ", "n");
+    replace_all(s, "ü", "u");
+    s = to_lower_ascii(s);
     replace_all(s, ".", "");
     return s;
+}
+
+bool is_dashboard_label(const std::string& norm) {
+    return norm.find("nombre completo") != std::string::npos
+        || norm.find("no cuenta") != std::string::npos
+        || norm == "matricula"
+        || norm == "estado"
+        || norm == "inscrito"
+        || norm.find("capacitacion") != std::string::npos
+        || norm == "semestre"
+        || norm.find("grupo actual") != std::string::npos
+        || norm == "grupo"
+        || norm == "plantel"
+        || norm.find("descargar qr") != std::string::npos;
+}
+
+std::string strip_comments_scripts_styles(const std::string& html) {
+    std::string out = html;
+    // Eliminar comentarios HTML <!-- ... -->
+    {
+        std::string cleaned;
+        cleaned.reserve(out.size());
+        size_t pos = 0;
+        while (pos < out.size()) {
+            size_t s = out.find("<!--", pos);
+            if (s == std::string::npos) {
+                cleaned.append(out, pos, out.size() - pos);
+                break;
+            }
+            cleaned.append(out, pos, s - pos);
+            size_t e = out.find("-->", s + 4);
+            if (e == std::string::npos) break;
+            pos = e + 3;
+        }
+        out.swap(cleaned);
+    }
+    for (const char* tag : {"script", "style"}) {
+        std::string lower = to_lower_ascii(out);
+        std::string open_t = std::string("<") + tag;
+        std::string close_t = std::string("</") + tag + ">";
+        std::string cleaned;
+        cleaned.reserve(out.size());
+        size_t pos = 0;
+        while (pos < out.size()) {
+            size_t s = lower.find(open_t, pos);
+            if (s == std::string::npos) {
+                cleaned.append(out, pos, out.size() - pos);
+                break;
+            }
+            size_t after = s + open_t.size();
+            if (after < lower.size()) {
+                char ch = lower[after];
+                if (ch != '>' && !std::isspace(static_cast<unsigned char>(ch)) && ch != '/') {
+                    cleaned.append(out, pos, after - pos);
+                    pos = after;
+                    continue;
+                }
+            }
+            cleaned.append(out, pos, s - pos);
+            size_t e = lower.find(close_t, after);
+            if (e == std::string::npos) break;
+            pos = e + close_t.size();
+        }
+        out.swap(cleaned);
+    }
+    return out;
+}
+
+size_t find_tag_end(const std::string& html, size_t start) {
+    char in_quote = 0;
+    for (size_t i = start; i < html.size(); ++i) {
+        char c = html[i];
+        if (in_quote != 0) {
+            if (c == in_quote) in_quote = 0;
+        } else {
+            if (c == '"' || c == '\'') {
+                in_quote = c;
+            } else if (c == '>') {
+                return i;
+            }
+        }
+    }
+    return std::string::npos;
+}
+
+std::string extract_attr_value(const std::string& attrs, const std::string& attr_name) {
+    std::string lower_attrs = to_lower_ascii(attrs);
+    std::string target = to_lower_ascii(attr_name);
+    size_t pos = 0;
+    while (pos < lower_attrs.size()) {
+        size_t idx = lower_attrs.find(target, pos);
+        if (idx == std::string::npos) return "";
+        if (idx > 0 && (std::isalnum(static_cast<unsigned char>(lower_attrs[idx - 1])) || lower_attrs[idx - 1] == '-' || lower_attrs[idx - 1] == '_')) {
+            pos = idx + target.size();
+            continue;
+        }
+        size_t after = idx + target.size();
+        while (after < lower_attrs.size() && std::isspace(static_cast<unsigned char>(lower_attrs[after]))) after++;
+        if (after >= lower_attrs.size() || lower_attrs[after] != '=') {
+            pos = after;
+            continue;
+        }
+        after++;
+        while (after < attrs.size() && std::isspace(static_cast<unsigned char>(attrs[after]))) after++;
+        if (after >= attrs.size()) return "";
+        if (attrs[after] == '"' || attrs[after] == '\'') {
+            char q = attrs[after++];
+            size_t end = attrs.find(q, after);
+            if (end == std::string::npos) return attrs.substr(after);
+            return decode_html_entities(trim(attrs.substr(after, end - after)));
+        } else {
+            size_t end = after;
+            while (end < attrs.size() && !std::isspace(static_cast<unsigned char>(attrs[end])) && attrs[end] != '>') end++;
+            return decode_html_entities(trim(attrs.substr(after, end - after)));
+        }
+    }
+    return "";
+}
+
+bool has_class_token(const std::string& attrs, const std::string& token) {
+    std::string cls = " " + to_lower_ascii(extract_attr_value(attrs, "class")) + " ";
+    std::string needle = " " + to_lower_ascii(token) + " ";
+    for (char& c : cls) {
+        if (std::isspace(static_cast<unsigned char>(c))) c = ' ';
+    }
+    return cls.find(needle) != std::string::npos;
 }
 
 std::optional<double> parse_opt_double(const std::string& raw) {
@@ -111,7 +247,8 @@ std::vector<std::pair<std::string, std::string>> extract_elements(
     const std::string& tag
 ) {
     std::vector<std::pair<std::string, std::string>> out;
-    std::string lower = to_lower_ascii(html);
+    std::string cleaned = strip_comments_scripts_styles(html);
+    std::string lower = to_lower_ascii(cleaned);
     std::string open_pat = "<" + tag;
     std::string close_pat = "</" + tag + ">";
 
@@ -127,9 +264,9 @@ std::vector<std::pair<std::string, std::string>> extract_elements(
                 continue;
             }
         }
-        size_t open_end = lower.find('>', after_name);
+        size_t open_end = find_tag_end(cleaned, after_name);
         if (open_end == std::string::npos) break;
-        std::string attrs = html.substr(after_name, open_end - after_name);
+        std::string attrs = cleaned.substr(after_name, open_end - after_name);
         if (!attrs.empty() && attrs.back() == '/') {
             out.emplace_back(attrs, "");
             pos = open_end + 1;
@@ -137,11 +274,121 @@ std::vector<std::pair<std::string, std::string>> extract_elements(
         }
         size_t close_start = lower.find(close_pat, open_end + 1);
         if (close_start == std::string::npos) break;
-        std::string inner = html.substr(open_end + 1, close_start - (open_end + 1));
+        std::string inner = cleaned.substr(open_end + 1, close_start - (open_end + 1));
         out.emplace_back(attrs, inner);
         pos = close_start + close_pat.size();
     }
     return out;
+}
+
+// Extrae el contenido completo de cada <div class="...contact-box..."> respetando divs anidados.
+std::vector<std::string> extract_contact_box_blocks(const std::string& html) {
+    std::vector<std::string> blocks;
+    std::string cleaned = strip_comments_scripts_styles(html);
+    std::string lower = to_lower_ascii(cleaned);
+
+    size_t pos = 0;
+    while (pos < lower.size()) {
+        size_t start = lower.find("<div", pos);
+        if (start == std::string::npos) break;
+        size_t after_name = start + 4;
+        if (after_name < lower.size()) {
+            char next = lower[after_name];
+            if (next != '>' && !std::isspace(static_cast<unsigned char>(next)) && next != '/') {
+                pos = after_name;
+                continue;
+            }
+        }
+        size_t open_end = find_tag_end(cleaned, after_name);
+        if (open_end == std::string::npos) break;
+        std::string attrs = cleaned.substr(after_name, open_end - after_name);
+        if (!has_class_token(attrs, "contact-box") || has_class_token(attrs, "contact-box-footer")) {
+            pos = open_end + 1;
+            continue;
+        }
+
+        // Contar profundidad de <div> / </div> para cerrar la tarjeta exacta
+        int depth = 1;
+        size_t scan = open_end + 1;
+        size_t block_end = cleaned.size();
+        while (scan < lower.size() && depth > 0) {
+            size_t next_open = lower.find("<div", scan);
+            size_t next_close = lower.find("</div", scan);
+            if (next_close == std::string::npos) {
+                block_end = cleaned.size();
+                break;
+            }
+            if (next_open != std::string::npos && next_open < next_close) {
+                size_t na = next_open + 4;
+                if (na < lower.size() && (lower[na] == '>' || std::isspace(static_cast<unsigned char>(lower[na])) || lower[na] == '/')) {
+                    size_t ne = find_tag_end(cleaned, na);
+                    if (ne == std::string::npos) break;
+                    std::string nattrs = cleaned.substr(na, ne - na);
+                    if (nattrs.empty() || nattrs.back() != '/') {
+                        depth++;
+                    }
+                    scan = ne + 1;
+                } else {
+                    scan = na;
+                }
+            } else {
+                size_t ce = find_tag_end(cleaned, next_close + 5);
+                if (ce == std::string::npos) break;
+                depth--;
+                if (depth == 0) {
+                    block_end = next_close;
+                }
+                scan = ce + 1;
+            }
+        }
+        blocks.push_back(cleaned.substr(open_end + 1, block_end - (open_end + 1)));
+        pos = scan;
+    }
+    return blocks;
+}
+
+struct ContactBoxInfo {
+    std::string docente;
+    std::string materia;
+    bool pendiente = false;
+};
+
+ContactBoxInfo parse_single_contact_box(const std::string& block) {
+    ContactBoxInfo info;
+    auto h4s = extract_elements(block, "h4");
+    if (!h4s.empty()) {
+        info.docente = collapse_ws(decode_html_entities(strip_html_tags(h4s[0].second)));
+    }
+    if (info.docente.empty()) {
+        auto h3s = extract_elements(block, "h3");
+        if (!h3s.empty()) {
+            info.docente = collapse_ws(decode_html_entities(strip_html_tags(h3s[0].second)));
+        }
+    }
+
+    auto divs = extract_elements(block, "div");
+    for (const auto& [dattrs, dinner] : divs) {
+        if (has_class_token(dattrs, "font-bold")) {
+            info.materia = collapse_ws(decode_html_entities(strip_html_tags(dinner)));
+            if (!info.materia.empty()) break;
+        }
+    }
+
+    std::string lower_block = to_lower_ascii(block);
+    if (lower_block.find("docente/evaluacion/evaluar") != std::string::npos) {
+        info.pendiente = true;
+    } else {
+        auto links = extract_elements(block, "a");
+        for (const auto& [lattrs, linner] : links) {
+            (void)lattrs;
+            std::string txt = to_lower_ascii(collapse_ws(decode_html_entities(strip_html_tags(linner))));
+            if (txt == "evaluar") {
+                info.pendiente = true;
+                break;
+            }
+        }
+    }
+    return info;
 }
 
 std::string extract_first_href_at(const std::string& html, const std::string& lower, size_t search_from) {
@@ -224,10 +471,20 @@ std::vector<HtmlTable> extract_tables(const std::string& html) {
 }
 
 int find_col(const std::vector<std::string>& headers, const std::vector<std::string>& candidates, int fallback) {
+    // Pasada 1: coincidencia exacta para evitar colisiones como "final" vs "trabajo final"
     for (size_t i = 0; i < headers.size(); ++i) {
         std::string nh = normalize_header(headers[i]);
         for (const auto& cand : candidates) {
-            if (nh == cand || nh.find(cand) != std::string::npos) {
+            if (nh == cand) {
+                return static_cast<int>(i);
+            }
+        }
+    }
+    // Pasada 2: coincidencia por subcadena
+    for (size_t i = 0; i < headers.size(); ++i) {
+        std::string nh = normalize_header(headers[i]);
+        for (const auto& cand : candidates) {
+            if (nh.find(cand) != std::string::npos) {
                 return static_cast<int>(i);
             }
         }
@@ -260,28 +517,7 @@ std::string extract_first_pdf_url(const std::string& html) {
 }
 
 std::string strip_scripts_and_styles(const std::string& html) {
-    std::string out = html;
-    for (const char* tag : {"script", "style"}) {
-        std::string lower = to_lower_ascii(out);
-        std::string open_t = std::string("<") + tag;
-        std::string close_t = std::string("</") + tag + ">";
-        std::string cleaned;
-        cleaned.reserve(out.size());
-        size_t pos = 0;
-        while (pos < out.size()) {
-            size_t s = lower.find(open_t, pos);
-            if (s == std::string::npos) {
-                cleaned.append(out, pos, out.size() - pos);
-                break;
-            }
-            cleaned.append(out, pos, s - pos);
-            size_t e = lower.find(close_t, s);
-            if (e == std::string::npos) break;
-            pos = e + close_t.size();
-        }
-        out.swap(cleaned);
-    }
-    return out;
+    return strip_comments_scripts_styles(html);
 }
 
 } // namespace
@@ -405,7 +641,8 @@ DashboardProfile parse_dashboard_html(const std::string& html) {
     for (size_t i = 0; i + 1 < headings.size(); ++i) {
         std::string label = normalize_header(collapse_ws(decode_html_entities(strip_html_tags(headings[i].second))));
         std::string value = collapse_ws(decode_html_entities(strip_html_tags(headings[i + 1].second)));
-        if (value.empty()) continue;
+        std::string value_norm = normalize_header(value);
+        if (value.empty() || is_dashboard_label(value_norm)) continue;
 
         if (label.find("nombre completo") != std::string::npos) {
             profile.nombre_completo = value;
@@ -560,25 +797,42 @@ std::vector<PagoRecord> parse_pagos_html(const std::string& html) {
 std::vector<DocenteRecord> parse_docentes_html(const std::string& html) {
     std::vector<DocenteRecord> out;
     auto tables = extract_tables(html);
-    if (tables.empty()) return out;
-    const auto& t = tables[0];
+    if (!tables.empty() && !tables[0].rows.empty()) {
+        const auto& t = tables[0];
 
-    int c_num = find_col(t.headers, {"#"}, 0);
-    int c_doc = find_col(t.headers, {"docente", "profesor"}, 1);
-    int c_mat = find_col(t.headers, {"materia", "asignatura"}, 2);
-    int c_sem = find_col(t.headers, {"semestre", "sem"}, 3);
+        int c_num = find_col(t.headers, {"#"}, 0);
+        int c_doc = find_col(t.headers, {"docente", "profesor"}, 1);
+        int c_mat = find_col(t.headers, {"materia", "asignatura"}, 2);
+        int c_sem = find_col(t.headers, {"semestre", "sem"}, 3);
 
+        int seq = 1;
+        for (const auto& row : t.rows) {
+            if (row.size() < 2) continue;
+            DocenteRecord d;
+            d.numero = parse_int_safe(cell_text(row, c_num), seq);
+            d.docente = cell_text(row, c_doc);
+            d.materia = cell_text(row, c_mat);
+            d.semestre = cell_text(row, c_sem);
+            if (!d.docente.empty() || !d.materia.empty()) {
+                out.push_back(std::move(d));
+                seq++;
+            }
+        }
+        return out;
+    }
+
+    // Fallback: tarjetas Bootstrap .contact-box (mismo patrón usado en Evaluación Docente)
+    auto boxes = extract_contact_box_blocks(html);
     int seq = 1;
-    for (const auto& row : t.rows) {
-        if (row.size() < 2) continue;
-        DocenteRecord d;
-        d.numero = parse_int_safe(cell_text(row, c_num), seq);
-        d.docente = cell_text(row, c_doc);
-        d.materia = cell_text(row, c_mat);
-        d.semestre = cell_text(row, c_sem);
-        if (!d.docente.empty() || !d.materia.empty()) {
+    for (const auto& block : boxes) {
+        auto info = parse_single_contact_box(block);
+        if (!info.docente.empty() || !info.materia.empty()) {
+            DocenteRecord d;
+            d.numero = seq++;
+            d.docente = std::move(info.docente);
+            d.materia = std::move(info.materia);
+            d.semestre = "";
             out.push_back(std::move(d));
-            seq++;
         }
     }
     return out;
@@ -589,6 +843,36 @@ SeccionEstadoRecord parse_evaluacion_html(const std::string& html) {
     rec.seccion = "evaluacion_docente";
     rec.titulo = "Evaluación Docente";
     rec.action_endpoint = "https://saesc.cobaemex.edu.mx/siades/docente/evaluacion";
+
+    auto boxes = extract_contact_box_blocks(html);
+    if (!boxes.empty()) {
+        std::ostringstream items_oss;
+        items_oss << "[";
+        int total_cards = 0;
+        int pending_count = 0;
+        for (const auto& block : boxes) {
+            auto info = parse_single_contact_box(block);
+            if (info.docente.empty() && info.materia.empty()) continue;
+            if (total_cards > 0) items_oss << ",";
+            items_oss << "{\"docente\":\"" << json_escape(info.docente) << "\","
+                      << "\"materia\":\"" << json_escape(info.materia) << "\","
+                      << "\"pendiente\":" << (info.pendiente ? "true" : "false") << "}";
+            total_cards++;
+            if (info.pendiente) pending_count++;
+        }
+        items_oss << "]";
+        if (total_cards > 0) {
+            rec.items_json = items_oss.str();
+            if (pending_count > 0) {
+                rec.mensaje = "Tienes " + std::to_string(pending_count) +
+                    " docente(s) pendiente(s) por evaluar en SIADES.";
+            } else {
+                rec.mensaje = "Evaluación docente completada (" +
+                    std::to_string(total_cards) + " docentes evaluados).";
+            }
+            return rec;
+        }
+    }
 
     std::string lower = to_lower_ascii(html);
     auto tables = extract_tables(html);

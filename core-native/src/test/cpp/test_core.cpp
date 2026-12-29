@@ -1,13 +1,16 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <iostream>
+#include <sstream>
 #include <string>
 
 #include "db/database.hpp"
 #include "domain/grade_calculator.hpp"
 #include "games/game_engines.hpp"
 #include "parsers/siades_parser.hpp"
+#include "sqlite3.h"
 
 using namespace cobaem;
 
@@ -43,13 +46,27 @@ int main() {
         assert(!c3.aplica_tf_sumado);
         assert(c3.final_redondeado.has_value() && *c3.final_redondeado == 9);
 
-        // Reprobado < 6.0
+        // Reprobado < 6.0 sin recuperación aplicada en ordinario
         domain::GradeRecord r4{2, "202", "Materia D", 4.5, 5.0, std::nullopt, "5", "6", "", "", "26-2"};
         auto c4 = domain::evaluate_grade(r4);
         assert(!c4.exento);
         assert(!c4.requiere_tf);
         assert(c4.en_recuperacion);
         assert(c4.final_redondeado.has_value() && *c4.final_redondeado == 5);
+
+        // Acotar final_calculado <= 10.0 cuando promedio + TF supera 10
+        domain::GradeRecord r5{2, "203", "Materia E", 9.5, 9.5, 1.0, "", "", "", "", "26-2"};
+        auto c5 = domain::evaluate_grade(r5);
+        assert(c5.final_calculado.has_value() && approx(*c5.final_calculado, 10.0));
+        assert(c5.final_redondeado.has_value() && *c5.final_redondeado == 10);
+
+        // Resumen usa última recuperación válida (R1/R2/R3) si ordinario < 6.0
+        domain::GradeRecord r6{2, "204", "Materia F", 4.0, 5.0, std::nullopt, "5", "7", "8", "", "26-2"};
+        auto sum = domain::summarize_grades({c3, c5, domain::evaluate_grade(r6)});
+        // c3=9, c5=10, r6 recuperada=8 -> promedio = 9.0, 3 aprobadas
+        assert(sum.con_calificacion == 3);
+        assert(sum.aprobadas == 3);
+        assert(approx(sum.promedio_general, 9.0));
     }
 
     // 2. Pruebas de parseo HTML sintético (sin datos personales)
@@ -98,15 +115,95 @@ int main() {
         auto pagos = parsers::parse_pagos_html(pagos_html);
         assert(pagos.size() == 1);
         assert(pagos[0].detalle_link == "https://example.edu/recibo/1");
+
+        // Encabezados "Trabajo Final" vs "Final" sin colisión y acentos UTF-8 en mayúsculas
+        std::string tf_col_html = R"(
+            <table><thead><tr>
+              <th>SEMESTRE</th><th>ID</th><th>MATERIA</th><th>P1</th><th>P2</th>
+              <th>TRABAJO FINAL</th><th>FINAL</th><th>R1</th><th>R2</th><th>R3</th><th>PERIODO</th>
+            </tr></thead><tbody>
+              <tr><td>3</td><td>3001</td><td>Álgebra</td><td>7.0</td><td>7.0</td><td>1.0</td><td>8</td><td></td><td></td><td></td><td>26-1</td></tr>
+            </tbody></table>
+        )";
+        auto g_tf = parsers::parse_calificaciones_html(tf_col_html);
+        assert(g_tf.size() == 1);
+        assert(g_tf[0].trabajo_final.has_value() && approx(*g_tf[0].trabajo_final, 1.0));
+        assert(g_tf[0].final_oficial == "8");
+
+        std::string dash_caps_html = R"(
+            <div><h3>MATRÍCULA</h3><h3>12345</h3>
+            <h3>CAPACITACIÓN</h3><h3>DISEÑO</h3>
+            <h3>SEMESTRE</h3><h3>3</h3></div>
+        )";
+        auto pc = parsers::parse_dashboard_html(dash_caps_html);
+        assert(pc.valid && pc.matricula == "12345" && pc.capacitacion == "DISEÑO" && pc.semestre == "3");
+
+        // Etiqueta <h3> omitida no debe emparejar siguiente etiqueta como valor
+        std::string dash_missing_val = R"(
+            <div><h3>Capacitación</h3><h3>Semestre</h3><h3>1</h3></div>
+        )";
+        auto pm = parsers::parse_dashboard_html(dash_missing_val);
+        assert(pm.capacitacion.empty() && pm.semestre == "1");
+
+        // Evaluación docente con tarjetas Bootstrap .contact-box
+        std::string eval_html = R"(
+            <div class="col-lg-4">
+              <div class="contact-box center-version">
+                <a href="#">
+                  <h4 class="m-b-xs"><strong>DOCENTE UNO</strong></h4>
+                  <div class="font-bold">Matemáticas</div>
+                </a>
+                <div class="contact-box-footer">
+                  <div class="m-t-xs btn-group">
+                    <a href="#" data-modal_url="docente/evaluacion/evaluar">Evaluar</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-4">
+              <div class="contact-box center-version">
+                <a href="#">
+                  <h4 class="m-b-xs"><strong>DOCENTE DOS</strong></h4>
+                  <div class="font-bold">Historia</div>
+                </a>
+                <div class="contact-box-footer">Evaluado</div>
+              </div>
+            </div>
+        )";
+        auto ev = parsers::parse_evaluacion_html(eval_html);
+        assert(ev.mensaje.find("1 docente(s) pendiente(s)") != std::string::npos);
+        assert(ev.items_json.find("DOCENTE UNO") != std::string::npos);
+        assert(ev.items_json.find("\"pendiente\":true") != std::string::npos);
+        assert(ev.items_json.find("\"pendiente\":false") != std::string::npos);
+
+        // Fallback .contact-box en parse_docentes_html
+        auto docs_fb = parsers::parse_docentes_html(eval_html);
+        assert(docs_fb.size() == 2 && docs_fb[0].docente == "DOCENTE UNO");
+
+        // Fixture real si está presente en el workspace
+        std::ifstream real_eval("SIADES/SIADES_evaluacion_docente.html");
+        if (real_eval.is_open()) {
+            std::ostringstream ss;
+            ss << real_eval.rdbuf();
+            auto rev = parsers::parse_evaluacion_html(ss.str());
+            assert(rev.mensaje.find("10 docente(s) pendiente(s)") != std::string::npos);
+            assert(rev.items_json.find("NESTOR GUSTAVO DE LA CRUZ OLAN") != std::string::npos);
+        }
     }
 
-    // 3. Pruebas SQLite3 + deduplicación por hash
+    // 3. Pruebas SQLite3 + deduplicación por hash + alcance por matrícula + migración v1->v2
     {
         const std::string tmp_db = "/tmp/cobaem_test_core.db";
         std::remove(tmp_db.c_str());
         db::OfflineDatabase database;
         assert(database.init(tmp_db));
-        assert(database.should_sync("calificaciones", 86400));
+        assert(database.should_sync("000000000001", "calificaciones", 86400));
+
+        // Parseo inválido NO debe bloquear should_sync() por 24h
+        assert(!database.ingest_dashboard_html("000000000001", "<html><body>mantenimiento</body></html>"));
+        assert(database.should_sync("000000000001", "dashboard", 86400));
+        assert(!database.ingest_calificaciones_html("000000000001", "<html><body>error</body></html>"));
+        assert(database.should_sync("000000000001", "calificaciones", 86400));
 
         std::string calif_html = R"(
             <table><thead><tr>
@@ -117,7 +214,9 @@ int main() {
             </tbody></table>
         )";
         assert(database.ingest_calificaciones_html("000000000001", calif_html));
-        assert(!database.should_sync("calificaciones", 86400));
+        assert(!database.should_sync("000000000001", "calificaciones", 86400));
+        // Otra matrícula debe mantener su propio sync_meta independiente
+        assert(database.should_sync("000000000002", "calificaciones", 86400));
         auto json = database.get_calificaciones_json("000000000001", 0);
         assert(json.find("\"requiereTf\":true") != std::string::npos);
         assert(json.find("\"trabajoFinal\":null") != std::string::npos);
@@ -125,6 +224,18 @@ int main() {
         // Segunda ingesta con el mismo HTML debe quedar 'unchanged'
         assert(database.ingest_calificaciones_html("000000000001", calif_html));
         assert(database.get_sync_status_json().find("unchanged") != std::string::npos);
+
+        // Protección contra borrado destructivo de pagos ante HTML de error
+        std::string pagos_ok = R"(
+            <table><thead><tr>
+              <th>Fecha Vigencia</th><th>Periodo</th><th>Referencia</th><th>Total</th><th>Concepto</th><th>Materia</th><th>Det</th>
+            </tr></thead><tbody>
+              <tr><td>2026-09-01</td><td>26-2</td><td>REF1</td><td>$100</td><td>Pago</td><td>-</td><td></td></tr>
+            </tbody></table>
+        )";
+        assert(database.ingest_pagos_html("000000000001", pagos_ok));
+        assert(!database.ingest_pagos_html("000000000001", "<html><body><form><input name='al_matricula'><input name='contrasena'></form></body></html>"));
+        assert(database.get_pagos_json("000000000001").find("REF1") != std::string::npos);
 
         assert(database.submit_score("hormiga_run", 42, "{}"));
         assert(database.submit_score("hormiga_run", 10, "{}"));
@@ -187,6 +298,70 @@ int main() {
 
         database.close();
         std::remove(tmp_db.c_str());
+
+        // Prueba de migración no destructiva v1 -> v2
+        const std::string mig_db = "/tmp/cobaem_test_migrate.db";
+        std::remove(mig_db.c_str());
+        {
+            sqlite3* raw = nullptr;
+            assert(sqlite3_open(mig_db.c_str(), &raw) == SQLITE_OK);
+            const char* v1_sql = R"SQL(
+                CREATE TABLE sync_meta (
+                    seccion TEXT PRIMARY KEY,
+                    last_sync_epoch INTEGER NOT NULL,
+                    content_hash TEXT NOT NULL,
+                    last_status TEXT
+                );
+                CREATE TABLE seccion_estado (
+                    seccion TEXT NOT NULL,
+                    matricula TEXT NOT NULL,
+                    titulo TEXT,
+                    mensaje TEXT,
+                    manual_url TEXT,
+                    action_endpoint TEXT,
+                    updated_at INTEGER NOT NULL,
+                    PRIMARY KEY (seccion, matricula)
+                );
+                CREATE TABLE alumno_personalizacion (
+                    matricula TEXT PRIMARY KEY,
+                    custom_nombre TEXT NOT NULL DEFAULT '',
+                    custom_foto_path TEXT NOT NULL DEFAULT '',
+                    updated_at INTEGER NOT NULL
+                );
+                CREATE TABLE game_highscores (
+                    game_id TEXT PRIMARY KEY,
+                    best_score INTEGER NOT NULL DEFAULT 0,
+                    extra_json TEXT NOT NULL DEFAULT '{}',
+                    updated_at INTEGER NOT NULL
+                );
+                INSERT INTO sync_meta VALUES('dashboard', 100, 'oldhash', 'updated');
+                INSERT INTO alumno_personalizacion VALUES('000000000001', 'Alias Guardado', '/tmp/a.jpg', 100);
+                INSERT INTO game_highscores VALUES('hormiga_run', 77, '{}', 100);
+                PRAGMA user_version = 1;
+            )SQL";
+            char* err = nullptr;
+            assert(sqlite3_exec(raw, v1_sql, nullptr, nullptr, &err) == SQLITE_OK);
+            sqlite3_close(raw);
+        }
+        db::OfflineDatabase migrated;
+        assert(migrated.init(mig_db));
+        assert(migrated.get_high_score("hormiga_run") == 77);
+        assert(migrated.ingest_dashboard_html("000000000001", "<div><h3>Nombre completo</h3><h3>EST</h3><h3>No. Cuenta</h3><h3>000000000001</h3></div>"));
+        assert(migrated.get_dashboard_json("000000000001").find("Alias Guardado") != std::string::npos);
+        assert(migrated.should_sync("000000000002", "dashboard", 86400));
+        migrated.close();
+
+        {
+            sqlite3* raw = nullptr;
+            assert(sqlite3_open(mig_db.c_str(), &raw) == SQLITE_OK);
+            sqlite3_stmt* st = nullptr;
+            assert(sqlite3_prepare_v2(raw, "PRAGMA user_version;", -1, &st, nullptr) == SQLITE_OK);
+            assert(sqlite3_step(st) == SQLITE_ROW);
+            assert(sqlite3_column_int(st, 0) == 2);
+            sqlite3_finalize(st);
+            sqlite3_close(raw);
+        }
+        std::remove(mig_db.c_str());
     }
 
     // 4. Pruebas de los 3 motores de juegos

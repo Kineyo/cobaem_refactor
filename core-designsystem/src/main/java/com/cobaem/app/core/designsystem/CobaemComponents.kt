@@ -29,7 +29,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -41,60 +40,66 @@ fun CobaemTopBar(
     navigationIcon: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
-    TopAppBar(
-        title = {
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = CobaemOnWine,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!subtitle.isNullOrBlank()) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        TopAppBar(
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CobaemOnWineMuted,
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                }
-            }
-        },
-        navigationIcon = {
-            when {
-                navigationIcon != null -> navigationIcon()
-                onBack != null -> {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Regresar",
-                            tint = CobaemOnWine
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-            }
-        },
-        actions = actions,
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = CobaemWine,
-            scrolledContainerColor = CobaemWine,
-            titleContentColor = CobaemOnWine,
-            navigationIconContentColor = CobaemOnWine,
-            actionIconContentColor = CobaemOnWine
+            },
+            navigationIcon = {
+                when {
+                    navigationIcon != null -> navigationIcon()
+                    onBack != null -> {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.size(CobaemSpacing.TouchTarget)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Regresar",
+                                tint = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                    }
+                }
+            },
+            actions = actions,
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background,
+                scrolledContainerColor = CobaemSurface,
+                titleContentColor = MaterialTheme.colorScheme.onBackground,
+                navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
+                actionIconContentColor = MaterialTheme.colorScheme.onBackground
+            )
         )
-    )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+    }
 }
 
+/** Nivel 1 — Contenedor base 100% sólido. */
 @Composable
 fun CobaemCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(14.dp),
-    shadowElevation: Dp = 2.dp,
-    borderColor: Color = CobaemBorder,
-    containerColor: Color = CobaemSurface,
+    shape: Shape = MaterialTheme.shapes.large,
+    shadowElevation: Dp = 0.dp,
+    borderColor: Color = MaterialTheme.colorScheme.outline,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
@@ -111,15 +116,41 @@ fun CobaemCard(
     }
 }
 
+/** Nivel 2 — Superficie elevada 100% sólida para KPIs, héroes y bloques protagonistas. */
+@Composable
+fun CobaemElevatedCard(
+    modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.large,
+    borderColor: Color = CobaemBorderStrong,
+    containerColor: Color = CobaemSurfaceElevated,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = shape,
+        color = containerColor,
+        border = if (shape == RectangleShape) null else BorderStroke(1.dp, borderColor),
+        shadowElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            content = content
+        )
+    }
+}
+
+/** Nivel 2 con cabecera vino sólida reservada para bloques protagonistas/héroe. */
 @Composable
 fun CobaemBandedCard(
     headerTitle: String,
     modifier: Modifier = Modifier,
     headerTrailing: (@Composable () -> Unit)? = null,
-    shape: Shape = RoundedCornerShape(14.dp),
-    shadowElevation: Dp = 3.dp,
-    uppercaseHeader: Boolean = true,
+    shape: Shape = MaterialTheme.shapes.large,
+    shadowElevation: Dp = 0.dp,
+    uppercaseHeader: Boolean = false,
     headerColor: Color = CobaemWine,
+    containerColor: Color = CobaemSurfaceElevated,
+    borderColor: Color = CobaemBorderStrong,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val displayTitle = if (uppercaseHeader) {
@@ -130,8 +161,8 @@ fun CobaemBandedCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = CobaemSurface,
-        border = if (shape == RectangleShape) null else BorderStroke(1.dp, CobaemBorder),
+        color = containerColor,
+        border = if (shape == RectangleShape) null else BorderStroke(1.dp, borderColor),
         shadowElevation = shadowElevation
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -139,26 +170,45 @@ fun CobaemBandedCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(headerColor)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = CobaemSpacing.Sm, vertical = CobaemSpacing.Sm),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = displayTitle,
-                    fontSize = 15.sp,
-                    lineHeight = 21.sp,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.2.sp,
                     color = CobaemOnWine,
                     modifier = Modifier.weight(1f)
                 )
                 if (headerTrailing != null) {
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(CobaemSpacing.Xs))
                     headerTrailing()
                 }
             }
             content()
         }
+    }
+}
+
+/** Nivel 3 — Superficie de overlay/diálogo 100% sólida. */
+@Composable
+fun CobaemDialogSurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.extraLarge,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = shape,
+        color = CobaemSurfaceOverlay,
+        border = BorderStroke(1.dp, CobaemBorderAccent),
+        shadowElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            content = content
+        )
     }
 }
 
@@ -168,35 +218,95 @@ fun CobaemSectionHeader(
     subtitle: String? = null,
     modifier: Modifier = Modifier
 ) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = CobaemTextPrimary
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** Fila de directorio agrupado (Nivel 1) para reemplazar tarjetas repetitivas idénticas. */
+@Composable
+fun CobaemDirectoryRow(
+    title: String,
+    subtitle: String? = null,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    badge: String? = null,
+    iconTint: Color = CobaemGold,
+    iconContainer: Color = CobaemSurfaceElevated
+) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 4.dp),
+            .heightIn(min = 64.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = CobaemSpacing.Sm, vertical = CobaemSpacing.Sm),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
     ) {
         Box(
             modifier = Modifier
-                .width(3.dp)
-                .height(if (subtitle.isNullOrBlank()) 16.dp else 28.dp)
-                .background(CobaemWine, RoundedCornerShape(2.dp))
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                .size(40.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .background(iconContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = iconTint,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(
-                text = title.uppercase(Locale.getDefault()),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp,
-                color = CobaemWineDark
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = CobaemTextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
+        if (!badge.isNullOrBlank()) {
+            CobaemStatusPill(
+                text = badge,
+                containerColor = CobaemGoldSoft,
+                contentColor = CobaemGold,
+                borderColor = CobaemGradeYellowBorder
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = CobaemTextMuted,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
@@ -205,16 +315,16 @@ fun InstitutionalHeader(
     modifier: Modifier = Modifier,
     showBanner: Boolean = true
 ) {
-    CobaemCard(
+    CobaemElevatedCard(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        shadowElevation = 2.dp
+        shape = MaterialTheme.shapes.large
     ) {
+        // Placa sólida clara para conservar contraste óptimo de los escudos oficiales
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(CobaemSurface)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .background(CobaemLogoPlate)
+                .padding(horizontal = CobaemSpacing.Sm, vertical = CobaemSpacing.Sm),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -228,13 +338,13 @@ fun InstitutionalHeader(
                 Text(
                     text = "COBAEM",
                     style = MaterialTheme.typography.titleMedium,
-                    color = CobaemWine,
+                    color = CobaemWineDark,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "Portal Escolar",
                     style = MaterialTheme.typography.labelSmall,
-                    color = CobaemTextMuted
+                    color = Color(0xFF5A5656)
                 )
             }
             Image(
@@ -245,26 +355,24 @@ fun InstitutionalHeader(
             )
         }
         if (showBanner) {
-            HorizontalDivider(color = CobaemDivider, thickness = 1.dp)
             Image(
                 painter = painterResource(id = R.drawable.banner_cobaem),
                 contentDescription = "Banner COBAEM",
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(142.dp),
+                    .height(144.dp),
                 contentScale = ContentScale.Crop
             )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(CobaemWineDark)
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .padding(horizontal = CobaemSpacing.Sm, vertical = CobaemSpacing.Xs)
             ) {
                 Text(
                     text = "Colegio de Bachilleres del Estado de México",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = CobaemOnWine,
-                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -287,19 +395,19 @@ fun SectionTileCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 112.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .heightIn(min = 120.dp)
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = CobaemSurface,
-        border = BorderStroke(1.dp, CobaemBorder),
-        shadowElevation = 3.dp
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(CobaemSpacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -309,7 +417,7 @@ fun SectionTileCard(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .background(iconContainer),
                     contentAlignment = Alignment.Center
                 ) {
@@ -317,23 +425,23 @@ fun SectionTileCard(
                         imageVector = icon,
                         contentDescription = title,
                         tint = iconTint,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
                 if (!badge.isNullOrBlank()) {
                     CobaemStatusPill(
                         text = badge,
-                        containerColor = CobaemWine,
-                        contentColor = CobaemOnWine
+                        containerColor = CobaemGoldSoft,
+                        contentColor = CobaemGold,
+                        borderColor = CobaemGradeYellowBorder
                     )
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Micro)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = CobaemTextPrimary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -341,7 +449,7 @@ fun SectionTileCard(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = CobaemTextSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -363,85 +471,73 @@ fun CobaemFeaturedActionCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = CobaemSurface,
-        border = BorderStroke(1.dp, CobaemBorder),
-        shadowElevation = 3.dp
+        shape = MaterialTheme.shapes.large,
+        color = CobaemWine,
+        border = BorderStroke(1.dp, CobaemBorderStrong),
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(CobaemSpacing.Sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(CobaemSpacing.Sm)
         ) {
             Box(
                 modifier = Modifier
-                    .width(5.dp)
-                    .fillMaxHeight()
-                    .background(CobaemWine)
-            )
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    .size(CobaemSpacing.TouchTarget)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(CobaemWineDark),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(CobaemWine),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = CobaemOnWine,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = CobaemTextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (!badge.isNullOrBlank()) {
-                            CobaemStatusPill(
-                                text = badge,
-                                containerColor = CobaemSurfaceSubtle,
-                                contentColor = CobaemWine
-                            )
-                        }
-                    }
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = CobaemTextSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
                 Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = CobaemWine,
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = CobaemOnWine,
                     modifier = Modifier.size(24.dp)
                 )
             }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Micro)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(CobaemSpacing.Xs)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = CobaemOnWine,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (!badge.isNullOrBlank()) {
+                        CobaemStatusPill(
+                            text = badge,
+                            containerColor = CobaemWineDark,
+                            contentColor = CobaemGold,
+                            borderColor = CobaemGradeYellowBorder
+                        )
+                    }
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CobaemOnWineMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = CobaemGold,
+                modifier = Modifier.size(24.dp)
+            )
         }
     }
 }
@@ -451,21 +547,22 @@ fun CobaemStatusPill(
     text: String,
     modifier: Modifier = Modifier,
     containerColor: Color = CobaemSurfaceSubtle,
-    contentColor: Color = CobaemWine
+    contentColor: Color = CobaemTextPrimary,
+    borderColor: Color? = CobaemBorder
 ) {
     Surface(
         modifier = modifier,
         color = containerColor,
-        shape = RoundedCornerShape(6.dp)
+        shape = MaterialTheme.shapes.small,
+        border = borderColor?.let { BorderStroke(1.dp, it) }
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = CobaemSpacing.Xs, vertical = CobaemSpacing.Micro)
         )
     }
 }
@@ -475,27 +572,26 @@ fun CobaemNoticeBanner(
     text: String,
     modifier: Modifier = Modifier,
     isError: Boolean = false,
-    isSuccess: Boolean = false
+    isSuccess: Boolean = false,
+    isWarning: Boolean = false
 ) {
     val bgColor = when {
         isError -> CobaemGradeFailSoft
         isSuccess -> CobaemGradePassSoft
-        else -> CobaemSurfaceSubtle
+        isWarning -> CobaemGradeYellowSoft
+        else -> CobaemSurfaceElevated
     }
     val fgColor = when {
         isError -> CobaemGradeFail
         isSuccess -> CobaemGradePass
+        isWarning -> CobaemGradeYellow
         else -> CobaemTextPrimary
     }
-    val iconTint = when {
-        isError -> CobaemGradeFail
-        isSuccess -> CobaemGradePass
-        else -> CobaemWine
-    }
     val borderColor = when {
-        isError -> CobaemGradeFail
-        isSuccess -> CobaemGradePass
-        else -> CobaemBorder
+        isError -> CobaemGradeFailBorder
+        isSuccess -> CobaemGradePassBorder
+        isWarning -> CobaemGradeYellowBorder
+        else -> CobaemBorderStrong
     }
     val icon = when {
         isError -> Icons.Rounded.ErrorOutline
@@ -505,25 +601,24 @@ fun CobaemNoticeBanner(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         color = bgColor,
         border = BorderStroke(1.dp, borderColor)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = CobaemSpacing.Sm, vertical = CobaemSpacing.Xs + CobaemSpacing.Micro),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(CobaemSpacing.Xs)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(18.dp)
+                tint = fgColor,
+                modifier = Modifier.size(20.dp)
             )
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
                 color = fgColor
             )
         }
@@ -539,15 +634,14 @@ fun CobaemEmptyState(
 ) {
     CobaemCard(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        shadowElevation = 2.dp
+        shape = MaterialTheme.shapes.large
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .padding(horizontal = CobaemSpacing.Md, vertical = CobaemSpacing.Lg),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(CobaemSpacing.Xs)
         ) {
             Box(
                 modifier = Modifier
@@ -563,17 +657,17 @@ fun CobaemEmptyState(
                     modifier = Modifier.size(28.dp)
                 )
             }
+            Spacer(Modifier.height(CobaemSpacing.Micro))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = CobaemTextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = CobaemTextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
         }
@@ -584,14 +678,43 @@ fun CobaemEmptyState(
 fun cobaemOutlinedTextFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = CobaemSurface,
     unfocusedContainerColor = CobaemSurface,
-    disabledContainerColor = CobaemSurfaceSubtle,
+    disabledContainerColor = CobaemCanvas,
     focusedTextColor = CobaemTextPrimary,
     unfocusedTextColor = CobaemTextPrimary,
-    focusedBorderColor = CobaemWine,
-    unfocusedBorderColor = CobaemBorder,
-    focusedLabelColor = CobaemWine,
+    disabledTextColor = CobaemTextMuted,
+    focusedBorderColor = CobaemGold,
+    unfocusedBorderColor = CobaemBorderStrong,
+    focusedLabelColor = CobaemGold,
     unfocusedLabelColor = CobaemTextSecondary,
-    focusedLeadingIconColor = CobaemWine,
+    focusedLeadingIconColor = CobaemGold,
     unfocusedLeadingIconColor = CobaemTextMuted,
-    cursorColor = CobaemWine
+    focusedPlaceholderColor = CobaemTextMuted,
+    unfocusedPlaceholderColor = CobaemTextMuted,
+    cursorColor = CobaemGold
+)
+
+@Composable
+fun cobaemPrimaryButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
+    containerColor = CobaemWine,
+    contentColor = CobaemOnWine,
+    disabledContainerColor = CobaemSurfaceSubtle,
+    disabledContentColor = CobaemTextMuted
+)
+
+@Composable
+fun cobaemAccentButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
+    containerColor = CobaemGold,
+    contentColor = CobaemOnGold,
+    disabledContainerColor = CobaemSurfaceSubtle,
+    disabledContentColor = CobaemTextMuted
+)
+
+@Composable
+fun cobaemSwitchColors(): SwitchColors = SwitchDefaults.colors(
+    checkedThumbColor = CobaemOnGold,
+    checkedTrackColor = CobaemGold,
+    checkedBorderColor = CobaemGold,
+    uncheckedThumbColor = CobaemTextSecondary,
+    uncheckedTrackColor = CobaemSurfaceSubtle,
+    uncheckedBorderColor = CobaemBorderStrong
 )

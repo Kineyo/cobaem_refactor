@@ -1,5 +1,6 @@
 #include "domain/grade_calculator.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <sstream>
@@ -26,6 +27,13 @@ std::optional<double> parse_double_opt(const std::string& s) {
     } catch (...) {
         return std::nullopt;
     }
+}
+
+std::optional<double> latest_recovery_grade(const GradeRecord& r) {
+    if (auto v = parse_double_opt(r.r3); v.has_value()) return v;
+    if (auto v = parse_double_opt(r.r2); v.has_value()) return v;
+    if (auto v = parse_double_opt(r.r1); v.has_value()) return v;
+    return std::nullopt;
 }
 
 int round_school_grade(double value) {
@@ -60,12 +68,12 @@ ComputedGrade evaluate_grade(const GradeRecord& record) {
             out.requiere_tf = tf_present; // solo si el servidor explícitamente reportó TF
             if (tf_present) {
                 out.aplica_tf_sumado = true;
-                double total = avg + *record.trabajo_final;
+                double total = std::min(10.0, avg + *record.trabajo_final);
                 out.final_calculado = total;
                 out.final_redondeado = round_school_grade(total);
             } else {
                 out.aplica_tf_sumado = false;
-                out.final_calculado = avg;
+                out.final_calculado = std::min(10.0, avg);
                 out.final_redondeado = round_school_grade(avg);
             }
         } else if (avg >= 6.0 && avg < 8.0) {
@@ -74,7 +82,7 @@ ComputedGrade evaluate_grade(const GradeRecord& record) {
             out.requiere_tf = true;
             if (tf_present) {
                 out.aplica_tf_sumado = true;
-                double total = avg + *record.trabajo_final;
+                double total = std::min(10.0, avg + *record.trabajo_final);
                 out.final_calculado = total;
                 out.final_redondeado = round_school_grade(total);
             } else {
@@ -86,7 +94,7 @@ ComputedGrade evaluate_grade(const GradeRecord& record) {
             // Menor a 6.0
             out.exento = false;
             out.requiere_tf = tf_present;
-            double total = avg + (tf_present ? *record.trabajo_final : 0.0);
+            double total = std::min(10.0, avg + (tf_present ? *record.trabajo_final : 0.0));
             out.aplica_tf_sumado = tf_present;
             out.final_calculado = total;
             out.final_redondeado = round_school_grade(total);
@@ -124,7 +132,8 @@ GradesSummary summarize_grades(const std::vector<ComputedGrade>& grades) {
             ss.con_recuperacion++;
         }
 
-        // Usar la calificación final oficial si existe y es numérica; si no, la calculada.
+        // Usar la calificación final oficial si existe y es numérica; si no, la calculada redondeada.
+        // Si reprobó ordinario (< 6.0) y existe recuperación válida (R1/R2/R3), usar la última recuperación.
         std::optional<double> official = parse_double_opt(g.raw.final_oficial);
         std::optional<double> effective;
         if (official.has_value()) {
@@ -135,12 +144,23 @@ GradesSummary summarize_grades(const std::vector<ComputedGrade>& grades) {
             effective = g.final_calculado;
         }
 
+        if (effective.has_value() && *effective < 6.0) {
+            if (auto rec = latest_recovery_grade(g.raw); rec.has_value()) {
+                effective = rec;
+            }
+        } else if (!effective.has_value()) {
+            if (auto rec = latest_recovery_grade(g.raw); rec.has_value()) {
+                effective = rec;
+            }
+        }
+
         if (effective.has_value()) {
             summary.con_calificacion++;
             ss.con_calificacion++;
-            global_sum += *effective;
-            sem_sum[g.raw.semestre] += *effective;
-            if (*effective >= 6.0) {
+            double clamped = std::min(10.0, *effective);
+            global_sum += clamped;
+            sem_sum[g.raw.semestre] += clamped;
+            if (clamped >= 6.0) {
                 summary.aprobadas++;
                 ss.aprobadas++;
             }
